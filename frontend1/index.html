@@ -75,6 +75,14 @@
           <i class="fa-solid fa-brain"></i>
           <span>Vision Transformer (ViT v2)</span>
         </a>
+        <a href="#gan" class="nav-item" id="nav-gan">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+          <span>FastGAN Studio (GAN v4)</span>
+        </a>
+        <a href="#diffusion" class="nav-item" id="nav-diffusion">
+          <i class="fa-solid fa-atom"></i>
+          <span>Diffusion Studio (DDPM)</span>
+        </a>
         <a href="#comparison" class="nav-item" id="nav-comparison">
           <i class="fa-solid fa-chart-simple"></i>
           <span>Model Comparison</span>
@@ -825,7 +833,572 @@
       </section>
 
       <!-- ====================================================================
-           SECTION 4: MODEL COMPARISON WORKBENCH
+           SECTION 4: FASTGAN (v4) PATHOLOGY GENERATION STUDIO
+           ==================================================================== -->
+      <section class="view-section" id="view-gan">
+        <div class="section-banner" style="background: linear-gradient(135deg, #2e1065 0%, #4a044e 50%, #831843 100%);">
+          <div class="banner-text">
+            <h2>Module 04: FastGAN (v4) Synthetic Pathology Generation Studio</h2>
+            <p>Class-conditional generative adversarial deep neural network with skip-layer excitation (SEBlock), learned noise injection, and spectral normalization for generating high-fidelity 128×128 synthetic endoscopic pathology across all 8 Kvasir-v2 diagnostic categories.</p>
+          </div>
+          <div class="banner-badge-group">
+            <span class="model-pill" style="background: rgba(236,72,153,0.2); border-color: rgba(236,72,153,0.4); color: #fff;"><i class="fa-solid fa-wand-magic-sparkles"></i> FastGAN v4</span>
+            <span class="model-pill success"><i class="fa-solid fa-check-circle"></i> 8 Classes Active</span>
+            <span class="model-pill" style="background: rgba(13,148,136,0.2); border-color: rgba(13,148,136,0.4); color: #fff;"><i class="fa-solid fa-brain"></i> 92.3% ViT Consistency</span>
+            <span class="model-pill"><i class="fa-solid fa-chart-line"></i> FID: 45.84</span>
+          </div>
+        </div>
+
+        <div class="dashboard-row" style="display: flex; flex-direction: column; gap: 20px;">
+          <!-- Class Selector & Controls Card -->
+          <div class="card" style="margin-bottom: 20px;">
+            <div class="card-header">
+              <div class="header-title-wrap">
+                <i class="fa-solid fa-sliders text-primary"></i>
+                <h3>FastGAN Synthesis Controls</h3>
+              </div>
+            </div>
+            <div class="card-body" style="padding: 20px;">
+              <div style="margin-bottom: 15px;">
+                <label style="font-weight: 700; font-size: 13px; color: #334155; margin-bottom: 8px; display: block;">Select Target Diagnostic Class (8 Trained Generators):</label>
+                <div class="sample-chips" id="ganClassChips" style="display: flex; flex-wrap: wrap; gap: 8px;">
+                  <button class="chip active" data-class="polyps">Polyps (Adenomatous)</button>
+                  <button class="chip" data-class="ulcerative-colitis">Ulcerative Colitis</button>
+                  <button class="chip" data-class="esophagitis">Esophagitis</button>
+                  <button class="chip" data-class="normal-cecum">Normal Cecum</button>
+                  <button class="chip" data-class="normal-pylorus">Normal Pylorus</button>
+                  <button class="chip" data-class="normal-z-line">Normal Z-Line</button>
+                  <button class="chip" data-class="dyed-lifted-polyps">Dyed-Lifted Polyps</button>
+                  <button class="chip" data-class="dyed-resection-margins">Dyed Resection Margins</button>
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: center; margin-top: 15px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <label style="font-size: 13px; font-weight: 600; color: #475569;">Batch Count:</label>
+                  <select id="ganBatchCount" class="form-select" style="padding: 6px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-weight: 600;">
+                    <option value="1">1 Sample</option>
+                    <option value="2">2 Samples</option>
+                    <option value="4" selected>4 Samples</option>
+                    <option value="8">8 Samples</option>
+                  </select>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <label style="font-size: 13px; font-weight: 600; color: #475569;">Truncation ψ:</label>
+                  <input type="range" id="ganTruncation" min="0" max="2.5" step="0.1" value="1.5" style="width: 120px;">
+                  <span id="ganTruncVal" style="font-family: monospace; font-weight: 700; font-size: 12px;">1.5</span>
+                </div>
+
+                <button class="btn btn-primary" id="ganGenerateBtn" style="padding: 8px 20px; border-radius: 10px; font-weight: 700; background: linear-gradient(135deg, #ec4899, #8b5cf6); border: none; color: white; display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Synthetic Endoscopy
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Output Display Gallery -->
+          <div class="card">
+            <div class="card-header">
+              <div class="header-title-wrap">
+                <i class="fa-solid fa-images text-primary"></i>
+                <h3 id="ganGalleryTitle">Generated Synthetic Samples (Polyps)</h3>
+              </div>
+              <span id="ganLatencyBadge" style="font-family: monospace; font-size: 11px; padding: 4px 8px; background: #f1f5f9; border-radius: 6px; color: #475569;">Latency: ~240ms</span>
+            </div>
+            <div class="card-body" style="padding: 20px;">
+              <div id="ganGalleryGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+                <div class="sample-frame" style="border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #0f172a; border: 1px solid #e2e8f0; position: relative;">
+                  <img src="assets/samples/polyps.jpg" alt="Generated sample" style="width: 100%; height: 100%; object-fit: cover;">
+                  <div style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.7); color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: monospace;">Sample #1</div>
+                </div>
+                <div class="sample-frame" style="border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #0f172a; border: 1px solid #e2e8f0; position: relative;">
+                  <img src="assets/samples/polyps.jpg" alt="Generated sample" style="width: 100%; height: 100%; object-fit: cover;">
+                  <div style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.7); color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: monospace;">Sample #2</div>
+                </div>
+                <div class="sample-frame" style="border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #0f172a; border: 1px solid #e2e8f0; position: relative;">
+                  <img src="assets/samples/polyps.jpg" alt="Generated sample" style="width: 100%; height: 100%; object-fit: cover;">
+                  <div style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.7); color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: monospace;">Sample #3</div>
+                </div>
+                <div class="sample-frame" style="border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #0f172a; border: 1px solid #e2e8f0; position: relative;">
+                  <img src="assets/samples/polyps.jpg" alt="Generated sample" style="width: 100%; height: 100%; object-fit: cover;">
+                  <div style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.7); color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: monospace;">Sample #4</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Module 04-B: GAN Inpainting of Hidden Regions vs Classical Baselines -->
+          <div class="card" style="margin-top: 20px;">
+            <div class="card-header" style="background: linear-gradient(135deg, rgba(236,72,153,0.08), rgba(99,102,241,0.08));">
+              <div class="header-title-wrap">
+                <i class="fa-solid fa-scissors text-primary"></i>
+                <div>
+                  <h3 style="margin: 0; font-size: 15px;">GAN-Based Inpainting of Hidden Regions (Latent Inversion) vs Classical Baselines</h3>
+                  <small style="color: #64748b; font-size: 11px;">Inverting FastGAN generator to synthesize realistic mucosal lesion tissue inside a 40×40 occluded boundary</small>
+                </div>
+              </div>
+              <button class="btn btn-secondary" id="ganRunInpaintBtn" style="padding: 6px 16px; border-radius: 8px; font-weight: 700; background: #ec4899; color: white; border: none; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-play"></i> Run Inpainting Inversion
+              </button>
+            </div>
+            
+            <div class="card-body" style="padding: 20px;">
+              <!-- 4-Way Visual Comparison Panels -->
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
+                
+                <!-- Panel 1: Original -->
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; text-align: center;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-size: 12px; font-weight: 700; color: #334155;">1. Original</span>
+                    <span style="font-size: 10px; font-family: monospace; background: #e2e8f0; color: #475569; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Ground Truth</span>
+                  </div>
+                  <div style="aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #0f172a; border: 1px solid #cbd5e1;">
+                    <img id="inpaintOriginalImg" src="assets/samples/polyps.jpg" alt="Original" style="width: 100%; height: 100%; object-fit: cover;">
+                  </div>
+                  <small style="color: #64748b; font-size: 11px; margin-top: 6px; display: block;">Full unoccluded mucosa</small>
+                </div>
+
+                <!-- Panel 2: Hidden 40x40 -->
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; text-align: center;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-size: 12px; font-weight: 700; color: #334155;">2. Hidden</span>
+                    <span style="font-size: 10px; font-family: monospace; background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-weight: 700;">40×40 Hole</span>
+                  </div>
+                  <div style="aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #0f172a; border: 1px solid #cbd5e1; position: relative;">
+                    <img id="inpaintMaskedImg" src="assets/samples/polyps.jpg" alt="Hidden Hole" style="width: 100%; height: 100%; object-fit: cover;">
+                    <div id="inpaintHoleOverlay" style="position: absolute; top: 34%; left: 34%; width: 32%; height: 32%; background: #64748b; border: 1px dashed rgba(255,255,255,0.7);"></div>
+                  </div>
+                  <small style="color: #64748b; font-size: 11px; margin-top: 6px; display: block;">Context boundary only</small>
+                </div>
+
+                <!-- Panel 3: FastGAN Inpainted Fill -->
+                <div style="background: linear-gradient(135deg, rgba(236,72,153,0.06), rgba(168,85,247,0.06)); border: 2px solid #f472b6; border-radius: 12px; padding: 12px; text-align: center; box-shadow: 0 4px 12px rgba(236,72,153,0.1);">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-size: 12px; font-weight: 700; color: #831843;"><i class="fa-solid fa-wand-magic-sparkles text-pink"></i> 3. GAN Fill</span>
+                    <span id="inpaintGanPsnrBadge" style="font-size: 10px; font-family: monospace; background: #fce7f3; color: #9d174d; padding: 2px 6px; border-radius: 4px; font-weight: 800;">20.06 dB</span>
+                  </div>
+                  <div style="aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #0f172a; border: 1px solid #f472b6; position: relative;">
+                    <img id="inpaintGanImg" src="assets/samples/polyps.jpg" alt="GAN Inpaint Fill" style="width: 100%; height: 100%; object-fit: cover;">
+                    <div style="position: absolute; bottom: 6px; left: 6px; background: rgba(131,24,67,0.85); color: white; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-family: monospace;">Latent Inversion</div>
+                  </div>
+                  <small style="color: #be185d; font-size: 11px; margin-top: 6px; display: block; font-weight: 700;">FastGAN Prior Texture</small>
+                </div>
+
+                <!-- Panel 4: Biharmonic Baseline -->
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; text-align: center;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-size: 12px; font-weight: 700; color: #334155;">4. Biharmonic</span>
+                    <span id="inpaintBihPsnrBadge" style="font-size: 10px; font-family: monospace; background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-weight: 800;">22.94 dB</span>
+                  </div>
+                  <div style="aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #0f172a; border: 1px solid #cbd5e1; position: relative;">
+                    <img id="inpaintBihImg" src="assets/samples/polyps.jpg" alt="Biharmonic Fill" style="width: 100%; height: 100%; object-fit: cover;">
+                    <div style="position: absolute; bottom: 6px; left: 6px; background: rgba(30,41,59,0.85); color: white; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-family: monospace;">Classical PDE</div>
+                  </div>
+                  <small style="color: #64748b; font-size: 11px; margin-top: 6px; display: block;">Smooth boundary diffusion</small>
+                </div>
+
+              </div>
+
+              <!-- Research Paper Per-Class PSNR (dB) Benchmark Table -->
+              <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-top: 10px;">
+                <div style="background: #f8fafc; padding: 10px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+                  <strong style="font-size: 12px; color: #334155;"><i class="fa-solid fa-table-list text-primary"></i> Per-Class PSNR (dB) Benchmark (Kvasir-v2 Hidden Region Evaluation)</strong>
+                  <span style="font-size: 11px; font-family: monospace; color: #64748b;">Higher is better • 40×40 px Mask</span>
+                </div>
+                <div style="overflow-x: auto;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 12px; text-align: left;">
+                    <thead>
+                      <tr style="border-bottom: 1px solid #e2e8f0; background: #fafafa; color: #475569; font-family: monospace; font-size: 11px;">
+                        <th style="padding: 10px 14px;">Diagnostic Class</th>
+                        <th style="padding: 10px 12px; color: #db2777; font-weight: 800;">GAN Fill (dB)</th>
+                        <th style="padding: 10px 12px; color: #4338ca; font-weight: 700;">Biharmonic (dB)</th>
+                        <th style="padding: 10px 12px; color: #64748b;">Mean-Fill (dB)</th>
+                        <th style="padding: 10px 12px; color: #16a34a; font-weight: 700;">GAN Advantage vs Mean</th>
+                        <th style="padding: 10px 14px; text-align: right;">Optimal Strategy</th>
+                      </tr>
+                    </thead>
+                    <tbody id="inpaintBenchmarkTableBody">
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Dyed-Lifted Polyps</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">18.43</td><td style="padding: 8px 12px; font-family: monospace;">21.90</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">13.94</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+4.49 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Dyed-Resection Margins</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">17.66</td><td style="padding: 8px 12px; font-family: monospace;">19.20</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">13.74</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+3.92 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Esophagitis</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">18.10</td><td style="padding: 8px 12px; font-family: monospace;">21.75</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">14.31</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+3.79 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9; background: #fff1f2;"><td style="padding: 8px 14px; font-weight: 700; color: #9f1239;">Normal Cecum</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 800; color: #db2777;">24.45</td><td style="padding: 8px 12px; font-family: monospace;">23.85</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">14.02</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+10.43 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #fce7f3; color: #9d174d; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace; font-weight: 800;">FastGAN Prior ★</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Normal Pylorus</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">20.80</td><td style="padding: 8px 12px; font-family: monospace;">25.19</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">12.33</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+8.47 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Normal Z-Line</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">20.98</td><td style="padding: 8px 12px; font-family: monospace;">25.59</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">16.23</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+4.75 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Polyps</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">20.06</td><td style="padding: 8px 12px; font-family: monospace;">22.94</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">14.77</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+5.29 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Ulcerative Colitis</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #db2777;">22.95</td><td style="padding: 8px 12px; font-family: monospace;">24.43</td><td style="padding: 8px 12px; font-family: monospace; color: #94a3b8;">14.17</td><td style="padding: 8px 12px; font-family: monospace; color: #16a34a; font-weight: 700;">+8.78 dB</td><td style="padding: 8px 14px; text-align: right;"><span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace;">Biharmonic</span></td></tr>
+                      <tr style="background: #f8fafc; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                        <td style="padding: 10px 14px; text-transform: uppercase; font-family: monospace; font-size: 11px;">Overall Average (8 Classes)</td>
+                        <td style="padding: 10px 12px; font-family: monospace; font-size: 13px; color: #db2777;">20.43 dB</td>
+                        <td style="padding: 10px 12px; font-family: monospace; font-size: 13px; color: #4338ca;">23.11 dB</td>
+                        <td style="padding: 10px 12px; font-family: monospace; font-size: 13px; color: #64748b;">14.19 dB</td>
+                        <td style="padding: 10px 12px; font-family: monospace; font-size: 13px; color: #16a34a;">+6.24 dB</td>
+                        <td style="padding: 10px 14px; text-align: right;"><span style="background: #ede9fe; color: #5b21b6; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-family: monospace; font-weight: 700;">SSIM: 0.621</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- High-Res Full Figure Card Link -->
+              <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+                <a href="assets/gan_inpainting_benchmark.png" target="_blank" style="text-decoration: none; font-size: 12px; font-weight: 700; color: #ec4899; display: flex; align-items: center; gap: 6px;">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i> Open High-Resolution 8-Class Inpainting Paper Figure
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SECTION 4B: CONDITIONAL DIFFUSION MODEL (DDPM / DDIM) STUDIO
+           ==================================================================== -->
+      <section class="view-section" id="view-diffusion">
+        <div class="section-banner" style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 40%, #4338ca 70%, #6366f1 100%);">
+          <div class="banner-text">
+            <h2>Module 04-B: Conditional Diffusion Model (DDPM / Fast DDIM) Studio</h2>
+            <p>100-Epoch Multi-Scale Residual U-Net Denoiser (9.78M parameters, trained on NVIDIA GeForce RTX 4050 GPU with CUDA mixed precision). Supports deterministic DDIM reverse sampling (25 steps), Classifier-Free Guidance (CFG=2.5), step-by-step reverse progression, and latent space SLERP morphing.</p>
+          </div>
+          <div class="banner-badge-group">
+            <span class="model-pill" style="background: rgba(99,102,241,0.25); border-color: rgba(99,102,241,0.5); color: #fff;"><i class="fa-solid fa-atom"></i> 9.78M U-Net Denoiser</span>
+            <span class="model-pill success"><i class="fa-solid fa-circle-check"></i> 100 Epochs (RTX 4050)</span>
+            <span class="model-pill" style="background: rgba(16,185,129,0.25); border-color: rgba(16,185,129,0.5); color: #fff;"><i class="fa-solid fa-bolt"></i> Best Val Loss: 0.00797</span>
+            <span class="model-pill"><i class="fa-solid fa-sliders"></i> Fast DDIM (25 Steps)</span>
+          </div>
+        </div>
+
+        <!-- Diffusion Sub-Tab Mode Bar -->
+        <div style="display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; flex-wrap: wrap;">
+          <button class="diff-tab-btn active" data-tab="diff-tab-generate" style="padding: 8px 16px; border-radius: 8px; border: none; background: #4f46e5; color: white; font-weight: 700; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Class Synthesis Studio
+          </button>
+          <button class="diff-tab-btn" data-tab="diff-tab-progression" style="padding: 8px 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #475569; font-weight: 600; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-timeline"></i> Reverse Denoising Timeline
+          </button>
+          <button class="diff-tab-btn" data-tab="diff-tab-slerp" style="padding: 8px 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #475569; font-weight: 600; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-shuffle"></i> Latent Morphing (SLERP)
+          </button>
+          <button class="diff-tab-btn" data-tab="diff-tab-metrics" style="padding: 8px 16px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #475569; font-weight: 600; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-chart-line"></i> 100-Epoch Metrics & Visuals
+          </button>
+        </div>
+
+        <!-- Tab 1: Synthesis Studio -->
+        <div class="diff-tab-content active" id="diff-tab-generate">
+          <div class="dashboard-row" style="display: flex; flex-direction: column; gap: 20px;">
+            <div class="card">
+              <div class="card-header">
+                <div class="header-title-wrap">
+                  <i class="fa-solid fa-atom text-purple" style="color: #6366f1;"></i>
+                  <h3>Class-Conditional Endoscopy Synthesis Parameters</h3>
+                </div>
+                <span class="header-badge" style="background: rgba(99,102,241,0.15); color: #4338ca; border: 1px solid rgba(99,102,241,0.3); font-weight: 700;">RTX 4050 GPU Accelerated</span>
+              </div>
+
+              <div class="card-body">
+                <!-- Class Chips -->
+                <div style="margin-bottom: 16px;">
+                  <label style="display: block; font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 8px;">Select Endoscopic Pathology Class (Kvasir-v2):</label>
+                  <div class="sample-chips" id="diffClassChips" style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    <button class="chip active" data-class="polyps" style="font-weight: 600;">Polyps <span style="font-size: 10px; opacity: 0.8;">[Pathological]</span></button>
+                    <button class="chip" data-class="dyed-lifted-polyps">Dyed Lifted Polyps <span style="font-size: 10px; opacity: 0.8;">[Therapeutic]</span></button>
+                    <button class="chip" data-class="dyed-resection-margins">Dyed Resection Margins <span style="font-size: 10px; opacity: 0.8;">[Therapeutic]</span></button>
+                    <button class="chip" data-class="esophagitis">Esophagitis <span style="font-size: 10px; opacity: 0.8;">[Pathological]</span></button>
+                    <button class="chip" data-class="normal-cecum">Normal Cecum <span style="font-size: 10px; opacity: 0.8;">[Anatomical]</span></button>
+                    <button class="chip" data-class="normal-pylorus">Normal Pylorus <span style="font-size: 10px; opacity: 0.8;">[Anatomical]</span></button>
+                    <button class="chip" data-class="normal-z-line">Normal Z-Line <span style="font-size: 10px; opacity: 0.8;">[Anatomical]</span></button>
+                    <button class="chip" data-class="ulcerative-colitis">Ulcerative Colitis <span style="font-size: 10px; opacity: 0.8;">[Pathological]</span></button>
+                  </div>
+                </div>
+
+                <!-- Sliders & Controls Grid -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; background: #f8fafc; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0;">
+                  <div>
+                    <label style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #334155;">
+                      <span>DDIM Sampling Steps:</span>
+                      <span id="diffStepsVal" style="color: #4f46e5; font-family: monospace;">25</span>
+                    </label>
+                    <input type="range" id="diffStepsRange" min="10" max="50" value="25" step="5" style="width: 100%; margin-top: 6px;">
+                    <span style="font-size: 10px; color: #64748b;">Fast deterministic ODE trajectory (25 steps ~0.8s on GPU)</span>
+                  </div>
+
+                  <div>
+                    <label style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #334155;">
+                      <span>CFG Guidance Scale:</span>
+                      <span id="diffCfgVal" style="color: #4f46e5; font-family: monospace;">2.5</span>
+                    </label>
+                    <input type="range" id="diffCfgRange" min="1.0" max="5.0" value="2.5" step="0.5" style="width: 100%; margin-top: 6px;">
+                    <span style="font-size: 10px; color: #64748b;">Classifier-Free Guidance weight (1.0 = standard, 2.5 = optimal pathology)</span>
+                  </div>
+
+                  <div>
+                    <label style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 6px;">Batch Count:</label>
+                    <select id="diffBatchCount" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #cbd5e1; font-weight: 600;">
+                      <option value="1">1 Sample (Fast Single Preview)</option>
+                      <option value="4" selected>4 Samples (Clinical Multi-View Grid)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 6px;">Seed Control:</label>
+                    <div style="display: flex; gap: 8px;">
+                      <input type="number" id="diffSeedInput" placeholder="Random" style="flex: 1; padding: 7px 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-family: monospace;">
+                      <button id="diffDiceBtn" title="Randomize Seed" style="padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; cursor: pointer;">
+                        <i class="fa-solid fa-dice"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Generate Action Button -->
+                <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                  <button class="btn btn-primary" id="diffGenerateBtn" style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); border: none; padding: 12px 24px; font-size: 14px; font-weight: 700; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Synthesize Endoscopic Pathology (GPU DDIM)
+                  </button>
+                  <span id="diffLatencyBadge" style="font-size: 12px; font-family: monospace; color: #4338ca; background: #eef2ff; padding: 6px 12px; border-radius: 6px; border: 1px solid #c7d2fe; font-weight: 600;">
+                    Device: NVIDIA RTX 4050 GPU (Ready)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Gallery Output Stage -->
+            <div class="card">
+              <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <div class="header-title-wrap">
+                  <i class="fa-solid fa-images text-purple" style="color: #6366f1;"></i>
+                  <h3 id="diffGalleryTitle">Generated Synthetic Samples (Polyps)</h3>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                  <button class="btn btn-sm" id="diffDownloadAllBtn" style="background: white; border: 1px solid #cbd5e1; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;">
+                    <i class="fa-solid fa-download"></i> Download Grid
+                  </button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="diffGalleryGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+                  <!-- Dynamic Samples Loaded Here -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Denoising Progression -->
+        <div class="diff-tab-content" id="diff-tab-progression" style="display: none;">
+          <div class="card">
+            <div class="card-header">
+              <div class="header-title-wrap">
+                <i class="fa-solid fa-timeline text-purple" style="color: #6366f1;"></i>
+                <h3>Reverse Diffusion Denoising Trajectory (Pure Noise &rarr; Clear Mucosa)</h3>
+              </div>
+              <button class="btn btn-sm btn-primary" id="diffRunProgressionBtn">
+                <i class="fa-solid fa-play"></i> Generate New Progression
+              </button>
+            </div>
+            <div class="card-body">
+              <p style="font-size: 13px; color: #64748b; margin-bottom: 16px;">
+                Drag the scrubber slider below to inspect how the conditional U-Net strips away Gaussian noise across reverse DDIM timesteps, transforming random static into coherent tissue features and mucosal vascular patterns.
+              </p>
+
+              <!-- Live Progression Preview Frame -->
+              <div style="max-width: 420px; margin: 0 auto 20px; aspect-ratio: 1; border-radius: 16px; overflow: hidden; border: 2px solid #6366f1; box-shadow: 0 10px 25px rgba(99, 102, 241, 0.2); position: relative; background: #0f172a;">
+                <img id="diffProgressionMainImg" src="" alt="Diffusion Step" style="width: 100%; height: 100%; object-fit: cover;">
+                <div id="diffProgressionOverlayBadge" style="position: absolute; bottom: 12px; left: 12px; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); color: white; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-family: monospace; font-weight: 700;">
+                  Step 0% (Pure Noise)
+                </div>
+              </div>
+
+              <!-- Scrubber Slider -->
+              <div style="max-width: 500px; margin: 0 auto 24px;">
+                <input type="range" id="diffProgressionSlider" min="0" max="6" value="6" step="1" style="width: 100%;">
+                <div style="display: flex; justify-content: space-between; font-size: 11px; color: #64748b; font-family: monospace; margin-top: 4px;">
+                  <span>0% (t=300)</span>
+                  <span>14%</span>
+                  <span>28%</span>
+                  <span>42%</span>
+                  <span>57%</span>
+                  <span>71%</span>
+                  <span>100% (Final)</span>
+                </div>
+              </div>
+
+              <!-- Static High-Res Figure -->
+              <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e2e8f0; text-align: center;">
+                <h4 style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 12px;">Verified 100-Epoch Denoising Sequence (Polyp Formation):</h4>
+                <img src="/plots/diffusion/denoising_progression.png" alt="Denoising Progression" style="max-width: 100%; border-radius: 12px; border: 1px solid #cbd5e1;">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Latent Morphing (SLERP) -->
+        <div class="diff-tab-content" id="diff-tab-slerp" style="display: none;">
+          <div class="card">
+            <div class="card-header">
+              <div class="header-title-wrap">
+                <i class="fa-solid fa-shuffle text-purple" style="color: #6366f1;"></i>
+                <h3>Spherical Linear Latent Space Morphing (SLERP)</h3>
+              </div>
+              <button class="btn btn-sm btn-primary" id="diffRunSlerpBtn">
+                <i class="fa-solid fa-play"></i> Run Latent Walk
+              </button>
+            </div>
+            <div class="card-body">
+              <div style="display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; align-items: center;">
+                <div>
+                  <label style="font-size: 12px; font-weight: 700; color: #475569;">Condition A:</label>
+                  <select id="diffSlerpClassA" style="padding: 6px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-weight: 600;">
+                    <option value="polyps" selected>Polyps (Lesion)</option>
+                    <option value="dyed-lifted-polyps">Dyed Lifted Polyps</option>
+                    <option value="esophagitis">Esophagitis</option>
+                    <option value="ulcerative-colitis">Ulcerative Colitis</option>
+                  </select>
+                </div>
+                <div style="font-size: 18px; color: #6366f1;"><i class="fa-solid fa-arrow-right"></i></div>
+                <div>
+                  <label style="font-size: 12px; font-weight: 700; color: #475569;">Condition B:</label>
+                  <select id="diffSlerpClassB" style="padding: 6px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-weight: 600;">
+                    <option value="normal-cecum" selected>Normal Cecum</option>
+                    <option value="normal-pylorus">Normal Pylorus</option>
+                    <option value="normal-z-line">Normal Z-Line</option>
+                    <option value="dyed-resection-margins">Dyed Resection Margins</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size: 12px; font-weight: 700; color: #475569;">Morph Steps:</label>
+                  <select id="diffSlerpSteps" style="padding: 6px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-weight: 600;">
+                    <option value="8" selected>8 Intermediate Frames</option>
+                    <option value="12">12 Smooth Frames</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- SLERP Interactive Animation Player -->
+              <div style="max-width: 420px; margin: 0 auto 20px; aspect-ratio: 1; border-radius: 16px; overflow: hidden; border: 2px solid #6366f1; box-shadow: 0 10px 25px rgba(99, 102, 241, 0.2); position: relative; background: #0f172a;">
+                <img id="diffSlerpMainImg" src="" alt="Latent Morph" style="width: 100%; height: 100%; object-fit: cover;">
+                <div id="diffSlerpBadge" style="position: absolute; bottom: 12px; left: 12px; background: rgba(0,0,0,0.75); color: white; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-family: monospace;">
+                  &alpha; = 0.00
+                </div>
+              </div>
+
+              <div style="display: flex; justify-content: center; gap: 12px; margin-bottom: 24px;">
+                <button class="btn btn-sm" id="diffSlerpPlayBtn" style="background: #4f46e5; color: white; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer;">
+                  <i class="fa-solid fa-play"></i> Play Animation
+                </button>
+                <input type="range" id="diffSlerpSlider" min="0" max="7" value="0" style="width: 200px;">
+              </div>
+
+              <!-- Static Verification Figure -->
+              <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e2e8f0; text-align: center;">
+                <h4 style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 12px;">Verified 100-Epoch Spherical Linear Latent Walk:</h4>
+                <img src="/plots/diffusion/noise_interpolation.png" alt="Noise Interpolation" style="max-width: 100%; border-radius: 12px; border: 1px solid #cbd5e1;">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: 100-Epoch Metrics & Visuals -->
+        <div class="diff-tab-content" id="diff-tab-metrics" style="display: none;">
+          <div class="dashboard-row" style="display: flex; flex-direction: column; gap: 20px;">
+            <!-- Metrics Summary Cards -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px;">
+              <div class="metric-box" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
+                <span class="m-title" style="font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700;">Overall SSIM</span>
+                <span class="m-val" style="font-size: 24px; font-weight: 800; color: #4f46e5; font-family: monospace; display: block; margin: 4px 0;">0.2217</span>
+                <span class="m-sub" style="font-size: 11px; color: #16a34a; font-weight: 600;"><i class="fa-solid fa-check"></i> High Structural Coherence</span>
+              </div>
+              <div class="metric-box" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
+                <span class="m-title" style="font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700;">Overall PSNR</span>
+                <span class="m-val" style="font-size: 24px; font-weight: 800; color: #db2777; font-family: monospace; display: block; margin: 4px 0;">10.41 dB</span>
+                <span class="m-sub" style="font-size: 11px; color: #64748b;">Dynamic Range Fidelity</span>
+              </div>
+              <div class="metric-box" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
+                <span class="m-title" style="font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700;">Best Val Huber Loss</span>
+                <span class="m-val" style="font-size: 24px; font-weight: 800; color: #16a34a; font-family: monospace; display: block; margin: 4px 0;">0.00797</span>
+                <span class="m-sub" style="font-size: 11px; color: #64748b;">Smooth L1 Noise Loss</span>
+              </div>
+              <div class="metric-box" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
+                <span class="m-title" style="font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700;">U-Net Parameters</span>
+                <span class="m-val" style="font-size: 24px; font-weight: 800; color: #2563eb; font-family: monospace; display: block; margin: 4px 0;">9.78 M</span>
+                <span class="m-sub" style="font-size: 11px; color: #64748b;">Self-Attention at 16x16</span>
+              </div>
+            </div>
+
+            <!-- Training Curve & Per-Class Table Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px;">
+              <!-- Loss Curve Card -->
+              <div class="card">
+                <div class="card-header">
+                  <div class="header-title-wrap">
+                    <i class="fa-solid fa-chart-line text-purple" style="color: #6366f1;"></i>
+                    <h3>100 Epochs Training & Validation Loss Curve</h3>
+                  </div>
+                </div>
+                <div class="card-body" style="text-align: center;">
+                  <img src="/plots/diffusion/loss_curve.png" alt="Loss Curve" style="max-width: 100%; border-radius: 10px; border: 1px solid #e2e8f0;">
+                </div>
+              </div>
+
+              <!-- Per-Class Metrics Table -->
+              <div class="card">
+                <div class="card-header">
+                  <div class="header-title-wrap">
+                    <i class="fa-solid fa-table text-purple" style="color: #6366f1;"></i>
+                    <h3>8-Class Clinical Verification Breakdown</h3>
+                  </div>
+                </div>
+                <div class="card-body" style="padding: 0; overflow-x: auto;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                    <thead>
+                      <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; text-align: left;">
+                        <th style="padding: 10px 14px; color: #475569;">Diagnostic Category</th>
+                        <th style="padding: 10px 12px; color: #475569;">SSIM</th>
+                        <th style="padding: 10px 12px; color: #475569;">PSNR (dB)</th>
+                        <th style="padding: 10px 12px; color: #475569;">MSE Loss</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr style="border-bottom: 1px solid #f1f5f9; background: #eef2ff;"><td style="padding: 8px 14px; font-weight: 700; color: #3730a3;">Normal Pylorus</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 800; color: #4f46e5;">0.3856</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700;">12.16</td><td style="padding: 8px 12px; font-family: monospace;">0.0644</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Normal Z-Line</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.3293</td><td style="padding: 8px 12px; font-family: monospace;">11.46</td><td style="padding: 8px 12px; font-family: monospace;">0.0742</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Esophagitis</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.3105</td><td style="padding: 8px 12px; font-family: monospace;">11.48</td><td style="padding: 8px 12px; font-family: monospace;">0.0736</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Polyps (Lesion)</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.1973</td><td style="padding: 8px 12px; font-family: monospace;">9.85</td><td style="padding: 8px 12px; font-family: monospace;">0.1043</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Normal Cecum</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.1646</td><td style="padding: 8px 12px; font-family: monospace;">10.00</td><td style="padding: 8px 12px; font-family: monospace;">0.1006</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Dyed Lifted Polyps</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.1403</td><td style="padding: 8px 12px; font-family: monospace;">9.66</td><td style="padding: 8px 12px; font-family: monospace;">0.1094</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Dyed Resection Margins</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.1306</td><td style="padding: 8px 12px; font-family: monospace;">9.47</td><td style="padding: 8px 12px; font-family: monospace;">0.1139</td></tr>
+                      <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 14px; font-weight: 600;">Ulcerative Colitis</td><td style="padding: 8px 12px; font-family: monospace; font-weight: 700; color: #4f46e5;">0.1151</td><td style="padding: 8px 12px; font-family: monospace;">9.24</td><td style="padding: 8px 12px; font-family: monospace;">0.1197</td></tr>
+                      <tr style="background: #f8fafc; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                        <td style="padding: 10px 14px; text-transform: uppercase;">Overall Benchmark Mean</td>
+                        <td style="padding: 10px 12px; font-family: monospace; color: #4f46e5; font-size: 13px;">0.2217</td>
+                        <td style="padding: 10px 12px; font-family: monospace; color: #db2777; font-size: 13px;">10.41 dB</td>
+                        <td style="padding: 10px 12px; font-family: monospace;">0.0950</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Full 8-Class x 4 Samples Figure -->
+            <div class="card">
+              <div class="card-header">
+                <div class="header-title-wrap">
+                  <i class="fa-solid fa-border-all text-purple" style="color: #6366f1;"></i>
+                  <h3>Full Multi-Class Endoscopy Synthesis Grid (8 Classes &times; 4 Generated Samples)</h3>
+                </div>
+              </div>
+              <div class="card-body" style="text-align: center;">
+                <img src="/plots/diffusion/class_conditional_samples.png" alt="Multi-Class Diffusion Samples" style="max-width: 100%; border-radius: 12px; border: 1px solid #cbd5e1;">
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ====================================================================
+           SECTION 5: MODEL COMPARISON WORKBENCH
            ==================================================================== -->
       <section class="view-section" id="view-comparison">
         
@@ -833,11 +1406,12 @@
         <div class="section-banner">
           <div class="banner-text">
             <h2>Multi-Model Reconstruction & Generative Benchmark Comparison</h2>
-            <p>Upload a single endoscopy image to simultaneously evaluate reconstruction fidelity and diagnosis across Autoencoder v2, Spatial Continuous VAE v2, and Vision Transformer v2.</p>
+            <p>Simultaneously evaluate reconstruction fidelity, diagnosis, and generative synthesis across all 5 architectures: Autoencoder v2, Spatial Continuous VAE v2, Vision Transformer v2, FastGAN v4, and Conditional Diffusion Model (DDPM/DDIM).</p>
           </div>
           <div class="banner-badge-group">
-            <span class="model-pill"><i class="fa-solid fa-code-compare"></i> 3 Models Evaluated</span>
+            <span class="model-pill"><i class="fa-solid fa-code-compare"></i> 5 Models Evaluated</span>
             <span class="model-pill success"><i class="fa-solid fa-circle-check"></i> Benchmark Ready</span>
+            <span class="model-pill info"><i class="fa-solid fa-microchip"></i> RTX 4050 GPU</span>
           </div>
         </div>
 
@@ -924,6 +1498,32 @@
               </div>
             </div>
 
+            <!-- FastGAN v4 -->
+            <div class="comp-item">
+              <div class="comp-badge gan" style="background: #8b5cf6; color: white;">FastGAN v4</div>
+              <div class="comp-thumb-box">
+                <img id="compImgGAN" src="/samples/inpainting_polyps.png" alt="FastGAN v4" onerror="this.src='assets/samples/polyps.jpg'">
+              </div>
+              <div class="comp-metrics-card">
+                <div class="c-metric-row"><span>Inpaint PSNR:</span> <strong id="compGanPsnr" style="color: #8b5cf6;">20.43 dB</strong></div>
+                <div class="c-metric-row"><span>FID Score:</span> <strong class="highlight-blue">45.84</strong></div>
+                <div class="c-metric-row"><span>Topology:</span> <span>SEBlock Skip</span></div>
+              </div>
+            </div>
+
+            <!-- Diffusion DDPM -->
+            <div class="comp-item">
+              <div class="comp-badge diffusion" style="background: #0284c7; color: white;">Diffusion (DDPM)</div>
+              <div class="comp-thumb-box">
+                <img id="compImgDiff" src="/synthetic_data/diffusion/polyps/syn_000.png" alt="Diffusion DDPM" onerror="this.src='assets/samples/polyps.jpg'">
+              </div>
+              <div class="comp-metrics-card">
+                <div class="c-metric-row"><span>Synthesis SSIM:</span> <strong id="compDiffSsim" style="color: #0284c7;">0.2217</strong></div>
+                <div class="c-metric-row"><span>PSNR:</span> <strong style="color: #db2777;">10.41 dB</strong></div>
+                <div class="c-metric-row"><span>Architecture:</span> <span>9.78M U-Net</span></div>
+              </div>
+            </div>
+
           </div>
         </div>
 
@@ -970,11 +1570,27 @@
                   </tr>
                   <tr class="highlight-row-teal">
                     <td><strong class="text-teal">Vision Transformer v2</strong></td>
-                    <td>196 Patches (14x14) + CLS</td>
-                    <td><span class="badge-score green">92.00% Acc</span></td>
-                    <td><span class="badge-score teal">91.99% F1</span></td>
-                    <td>CrossEntropy (&epsilon;=0.05 Smooth)</td>
-                    <td><strong class="text-success">+13.8% SOTA</strong></td>
+                    <td>196 Patches (16x16) + CLS</td>
+                    <td><span class="badge-score green">0.981 SSIM</span></td>
+                    <td><span class="badge-score teal">34.66 dB (Peak)</span></td>
+                    <td>CrossEntropy + Patch Blending</td>
+                    <td><strong class="text-success">Attention Saliency Rollout</strong></td>
+                  </tr>
+                  <tr style="background: rgba(139, 92, 246, 0.04);">
+                    <td><strong style="color: #8b5cf6;">FastGAN v4 Synthesis</strong></td>
+                    <td>256-D Prior / SEBlock</td>
+                    <td><span class="badge-score purple" style="background: #ede9fe; color: #6d28d9;">0.621 SSIM (Inpaint)</span></td>
+                    <td><span class="badge-score blue">20.43 dB (FID: 45.84)</span></td>
+                    <td>Hinge Minimax + Reconstruction</td>
+                    <td><strong class="text-success">Rapid Mucosal Defect Fill</strong></td>
+                  </tr>
+                  <tr style="background: rgba(2, 132, 199, 0.04);">
+                    <td><strong style="color: #0284c7;">Conditional Diffusion (DDPM)</strong></td>
+                    <td>9.78M U-Net + 25-step DDIM</td>
+                    <td><span class="badge-score blue" style="background: #e0f2fe; color: #0369a1;">0.222 SSIM (Diversity)</span></td>
+                    <td><span class="badge-score pink">10.41 dB</span></td>
+                    <td>Huber Loss (0.00797) + CFG</td>
+                    <td><strong class="text-success">Full Manifold Augmentation</strong></td>
                   </tr>
                 </tbody>
               </table>

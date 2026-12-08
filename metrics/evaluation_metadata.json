@@ -1,0 +1,37 @@
+{
+  "evaluation_timestamp": "2026-10-24T09:01:17Z",
+  "dataset_name": "Kvasir-v2",
+  "dataset_root": "C:\\Users\\devag\\Downloads\\GenAi\\data_dir",
+  "total_images": 8000,
+  "validation_samples_evaluated": 800,
+  "evaluation_seed": 42,
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "gpu_vram_gb": 6.0,
+  "pytorch_version": "2.14.0+cu126",
+  "image_resolution": [
+    128,
+    128
+  ],
+  "metrics_calculated": [
+    "Reconstruction MSE",
+    "Reconstruction MAE",
+    "PSNR (dB)",
+    "SSIM",
+    "LPIPS",
+    "KL Divergence",
+    "FID vs Train",
+    "FID vs Test",
+    "KID vs Train",
+    "KID vs Test",
+    "Precision",
+    "Recall",
+    "ViT Class Consistency",
+    "Inpainting PSNR",
+    "Inpainting SSIM",
+    "Noise Prediction MSE",
+    "Noise Prediction Smooth L1",
+    "Inference Latency",
+    "Model Parameters"
+  ]
+}

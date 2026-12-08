@@ -1,4 +1,4 @@
-import app
+import app_fastapi as app
 from fastapi.testclient import TestClient
 
 client = TestClient(app.app)

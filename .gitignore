@@ -49,9 +49,15 @@ models.zip
 models/**/pretrained_reference/
 models/**/pretrained_vit_mae_reference/
 
-# Backup model checkpoints
+# Backup model checkpoints & temporary scratch scripts
 *.pth.old
 *.old
+scratch/
+
+# Large GAN/Diffusion checkpoints & raw archives (upload to Hugging Face directly)
+GAN MODELS/
+models/gan/
+models/diffusion/
 
 # Raw FID metric image folders (thousands of temporary PNGs)
 metrics/**/fid_real/

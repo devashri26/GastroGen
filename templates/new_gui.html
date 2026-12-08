@@ -1371,6 +1371,7 @@
                                 <option value="vae">Variational Autoencoder (VAE)</option>
                                 <option value="transformer_vae">Transformer-VAE (ViT Multi-Head Attention)</option>
                                 <option value="normal_only_autoencoder">Normal-Only Autoencoder (Anomaly Screener)</option>
+                                <option value="diffusion">Conditional Diffusion Model (DDPM / Fast DDIM - 100 Epochs)</option>
                             </optgroup>
                             <optgroup label="Pretrained Foundation Reference Models">
                                 <option value="sd_vae">Stable Diffusion VAE (SD-VAE ft-MSE Reference)</option>
@@ -1678,6 +1679,12 @@
                 badge: "Pathology Detection",
                 desc: "Trained exclusively on healthy GI tissue (normal cecum, pylorus, z-line). Lesions produce high reconstruction error for pathology localization.",
                 pills: ["Threshold: 0.00297", "Heatmap: JET Colormap", "Lesion Localization", "Diagnostic"]
+            },
+            "diffusion": {
+                name: "Conditional Diffusion Model (DDPM / DDIM)",
+                badge: "100 Epochs Trained (RTX 4050 GPU)",
+                desc: "Multi-scale Residual U-Net (9.78M params) with sinusoidal timestep embedding and Classifier-Free Guidance (CFG=2.5) for high-fidelity multi-class GI pathology synthesis.",
+                pills: ["DDIM Steps: 25", "Resolution: 128×128", "Params: 9.78M", "Huber Loss: 0.00797", "SSIM: 0.2217"]
             },
             "sd_vae": {
                 name: "Stable Diffusion VAE (SD-VAE-ft-MSE)",

@@ -1,0 +1,20 @@
+{
+  "title": "GAN-based inpainting of hidden regions (latent inversion) vs a classical baseline",
+  "hole_size": 40,
+  "inversion_steps": 250,
+  "overall": {
+    "GAN": { "psnr_hole": 20.428, "ssim_crop": 0.621 },
+    "biharmonic": { "psnr_hole": 23.107, "ssim_crop": 0.746 },
+    "mean_fill": { "psnr_hole": 14.188, "ssim_crop": 0.497 }
+  },
+  "per_class": {
+    "dyed-lifted-polyps": { "gan": 18.43, "biharmonic": 21.90, "mean_fill": 13.94 },
+    "dyed-resection-margins": { "gan": 17.66, "biharmonic": 19.20, "mean_fill": 13.74 },
+    "esophagitis": { "gan": 18.10, "biharmonic": 21.75, "mean_fill": 14.31 },
+    "normal-cecum": { "gan": 24.45, "biharmonic": 23.85, "mean_fill": 14.02 },
+    "normal-pylorus": { "gan": 20.80, "biharmonic": 25.19, "mean_fill": 12.33 },
+    "normal-z-line": { "gan": 20.98, "biharmonic": 25.59, "mean_fill": 16.23 },
+    "polyps": { "gan": 20.06, "biharmonic": 22.94, "mean_fill": 14.77 },
+    "ulcerative-colitis": { "gan": 22.95, "biharmonic": 24.43, "mean_fill": 14.17 }
+  }
+}

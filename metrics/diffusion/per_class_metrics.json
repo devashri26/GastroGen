@@ -1,0 +1,66 @@
+{
+  "dyed-lifted-polyps": {
+    "SSIM": 0.1403,
+    "PSNR_dB": 9.66,
+    "MSE": 0.10944,
+    "ssim": 0.1403,
+    "psnr_db": 9.66,
+    "mse": 0.10944
+  },
+  "dyed-resection-margins": {
+    "SSIM": 0.1306,
+    "PSNR_dB": 9.47,
+    "MSE": 0.113925,
+    "ssim": 0.1306,
+    "psnr_db": 9.47,
+    "mse": 0.113925
+  },
+  "esophagitis": {
+    "SSIM": 0.3105,
+    "PSNR_dB": 11.48,
+    "MSE": 0.073592,
+    "ssim": 0.3105,
+    "psnr_db": 11.48,
+    "mse": 0.073592
+  },
+  "normal-cecum": {
+    "SSIM": 0.1646,
+    "PSNR_dB": 10.0,
+    "MSE": 0.100598,
+    "ssim": 0.1646,
+    "psnr_db": 10.0,
+    "mse": 0.100598
+  },
+  "normal-pylorus": {
+    "SSIM": 0.3856,
+    "PSNR_dB": 12.16,
+    "MSE": 0.064371,
+    "ssim": 0.3856,
+    "psnr_db": 12.16,
+    "mse": 0.064371
+  },
+  "normal-z-line": {
+    "SSIM": 0.3293,
+    "PSNR_dB": 11.46,
+    "MSE": 0.074201,
+    "ssim": 0.3293,
+    "psnr_db": 11.46,
+    "mse": 0.074201
+  },
+  "polyps": {
+    "SSIM": 0.1973,
+    "PSNR_dB": 9.85,
+    "MSE": 0.104299,
+    "ssim": 0.1973,
+    "psnr_db": 9.85,
+    "mse": 0.104299
+  },
+  "ulcerative-colitis": {
+    "SSIM": 0.1151,
+    "PSNR_dB": 9.24,
+    "MSE": 0.11972,
+    "ssim": 0.1151,
+    "psnr_db": 9.24,
+    "mse": 0.11972
+  }
+}

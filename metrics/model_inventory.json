@@ -1,0 +1,131 @@
+{
+  "project_title": "GastroGen / GastroLens - Generative AI Model Evaluation Suite",
+  "dataset": {
+    "name": "Kvasir-v2 Gastrointestinal Endoscopy Dataset",
+    "location": "./data_dir",
+    "total_images": 8000,
+    "num_classes": 8,
+    "classes": [
+      "dyed-lifted-polyps",
+      "dyed-resection-margins",
+      "esophagitis",
+      "normal-cecum",
+      "normal-pylorus",
+      "normal-z-line",
+      "polyps",
+      "ulcerative-colitis"
+    ],
+    "images_per_class": 1000,
+    "split_policy": {
+      "train_split": 0.90,
+      "train_samples": 7200,
+      "val_split": 0.10,
+      "val_samples": 800,
+      "seed": 42
+    },
+    "preprocessing": {
+      "target_resolution": [128, 128],
+      "channels": 3,
+      "normalization": "ToTensor [0.0, 1.0] for AE/VAE/ViT/GAN; [-1.0, 1.0] for Diffusion DDPM"
+    }
+  },
+  "models": {
+    "autoencoder": {
+      "model_name": "Convolutional Autoencoder v2",
+      "architecture_class": "Autoencoder",
+      "source_file": "model.py",
+      "checkpoint_path": "models/autoencoder/autoencoder_best.pth",
+      "training_script": "train_improved_models.py",
+      "training_loss_objective": "Composite Loss: 0.15 * L1 + 0.05 * MSE + 0.80 * DifferentiableSSIMLoss",
+      "latent_dim": 128,
+      "latent_topology": "Dense 128-D bottleneck vector with multi-scale skip fusion",
+      "training_log_path": "metrics/autoencoder/training_loss_log.csv",
+      "existing_metrics_path": "metrics/autoencoder/evaluation_metrics.json",
+      "status": "Available & Verified"
+    },
+    "autoencoder_normal_only": {
+      "model_name": "Normal-Only Convolutional Autoencoder",
+      "architecture_class": "Autoencoder",
+      "source_file": "model.py",
+      "checkpoint_path": "models/autoencoder_normal_only/autoencoder_normal_only_best.pth",
+      "training_script": "train_improved_models.py",
+      "training_loss_objective": "Composite Loss: 0.15 * L1 + 0.05 * MSE + 0.80 * DifferentiableSSIMLoss",
+      "latent_dim": 128,
+      "latent_topology": "Dense 128-D bottleneck vector trained strictly on anatomical landmarks",
+      "training_log_path": "metrics/autoencoder_normal_only/training_loss_log.csv",
+      "existing_metrics_path": null,
+      "status": "Available & Verified"
+    },
+    "vae": {
+      "model_name": "Variational Autoencoder (VAE v2)",
+      "architecture_class": "VAE",
+      "source_file": "model.py",
+      "checkpoint_path": "models/vae/vae_best.pth",
+      "training_script": "train_improved_models.py",
+      "training_loss_objective": "Composite Reconstruction Loss + 0.0001 * KL Divergence (N(0, I))",
+      "latent_dim": 128,
+      "latent_topology": "Probabilistic 128-D latent space N(mu, sigma^2) with latent-gated skip modulation",
+      "training_log_path": "metrics/vae/training_loss_log.csv",
+      "existing_metrics_path": "metrics/vae/evaluation_metrics.json",
+      "status": "Available & Verified"
+    },
+    "transformer_vae": {
+      "model_name": "Vision Transformer VAE (Transformer-VAE v2)",
+      "architecture_class": "TransformerVAE",
+      "source_file": "model.py",
+      "checkpoint_path": "models/transformer/transformer_best.pth",
+      "training_script": "train_improved_models.py",
+      "training_loss_objective": "Composite Patch Reconstruction Loss + 0.0001 * KL Divergence",
+      "latent_dim": 128,
+      "latent_topology": "ViT Encoder (64 patch tokens + CLS, 4 layers, 6 heads, embed_dim=192) + Conv Blender",
+      "training_log_path": "metrics/transformer/training_loss_log.csv",
+      "existing_metrics_path": "metrics/transformer/evaluation_metrics.json",
+      "status": "Available & Verified"
+    },
+    "fastgan_v4": {
+      "model_name": "FastGAN v4 Class-Conditional Synthesis & Inpainting",
+      "architecture_class": "FastGenerator + Multi-Scale Discriminator",
+      "source_file": "gan_model.py",
+      "checkpoint_directory": "models/gan/",
+      "checkpoint_paths": {
+        "dyed-lifted-polyps": "models/gan/dyed-lifted-polyps/best.pth",
+        "dyed-resection-margins": "models/gan/dyed-resection-margins/best.pth",
+        "esophagitis": "models/gan/esophagitis/best.pth",
+        "normal-cecum": "models/gan/normal-cecum/best.pth",
+        "normal-pylorus": "models/gan/normal-pylorus/best.pth",
+        "normal-z-line": "models/gan/normal-z-line/best.pth",
+        "polyps": "models/gan/polyps/best.pth",
+        "ulcerative-colitis": "models/gan/ulcerative-colitis/best.pth"
+      },
+      "training_loss_objective": "Hinge Minimax Adversarial Loss + Spectral Normalization + Perceptual Matching",
+      "latent_dim": 256,
+      "latent_topology": "256-D Gaussian noise prior with Skip-Layer Excitation (SEBlock) upsamplers",
+      "training_log_directory": "GAN MODELS/gan_v4/gan_v4/",
+      "existing_metrics_path": "GAN MODELS/gan_v4/gan_v4/evaluation_metrics.json",
+      "inpainting_metrics_path": "metrics/gan_inpainting_metrics.json",
+      "status": "Available & Verified"
+    },
+    "diffusion_ddpm": {
+      "model_name": "Conditional Denoising Diffusion Probabilistic Model (DDPM/DDIM)",
+      "architecture_class": "ConditionalUNet",
+      "source_file": "train_diffusion.py",
+      "checkpoint_path": "models/diffusion/diffusion_best.pth",
+      "training_script": "train_diffusion.py",
+      "training_loss_objective": "Smooth L1 / Huber Loss on Noise Residuals with 15% CFG Label Dropout",
+      "timesteps": 300,
+      "noise_schedule": "Linear Beta (1e-4 -> 0.02)",
+      "guidance_scale": 2.5,
+      "sampling_algorithm": "Fast DDIM (30 deterministic steps)",
+      "training_log_path": "metrics/diffusion/training_loss_log.csv",
+      "existing_metrics_path": "metrics/diffusion/evaluation_metrics.json",
+      "status": "Available & Verified"
+    }
+  },
+  "hardware_environment": {
+    "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "cuda_version": "12.6",
+    "pytorch_version": "2.14.0+cu126",
+    "total_vram_gb": 6.0
+  },
+  "missing_artifacts": []
+}

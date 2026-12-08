@@ -69,19 +69,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Startup diagnostic (CPU-only startup; strictly NO CUDA initialization here)
+# Startup diagnostic
+dev_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
 print("=" * 65)
-print("  [OK] GastroGen Hugging Face Spaces Server Starting (ZeroGPU)")
+print("  [OK] GastroGen Server Starting")
+print(f"  Hardware Acceleration: {dev_name} (CUDA: {torch.cuda.is_available()})")
 print("  PyTorch version:", torch.__version__)
-print("  Models loaded on CPU; ZeroGPU dynamically attaches during inference")
 print("=" * 65)
 
-# Dynamic device resolver: used EXCLUSIVELY inside inference functions
+# Dynamic device resolver: used inside inference functions
 def get_device():
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # -------------------------------------------------------------
-# 2. Model Initialization (All weights loaded strictly onto CPU)
+# 2. Model Initialization (Loaded onto GPU if available)
 # -------------------------------------------------------------
 CHECKPOINTS = {
     "autoencoder": {
@@ -105,13 +106,14 @@ CHECKPOINTS = {
 loaded_models = {}
 
 def load_all_models():
+    target_device = get_device()
     for name, config in CHECKPOINTS.items():
         path = config["path"]
         if os.path.exists(path):
             try:
-                # Load all models strictly into CPU memory for ZeroGPU compatibility
-                model = config["class_fn"]().to("cpu")
-                checkpoint = torch.load(path, map_location="cpu")
+                # Load all models onto target device (GPU if available)
+                model = config["class_fn"]().to(target_device)
+                checkpoint = torch.load(path, map_location=target_device)
                 if isinstance(checkpoint, dict) and "state_dict" in checkpoint:
                     model.load_state_dict(checkpoint["state_dict"])
                 elif isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
@@ -120,7 +122,7 @@ def load_all_models():
                     model.load_state_dict(checkpoint)
                 model.eval()
                 loaded_models[name] = model
-                print(f"[+] Loaded model on CPU: {name}")
+                print(f"[+] Loaded model on {target_device}: {name}")
             except Exception as e:
                 print(f"[-] Error loading {name}: {e}")
         else:
@@ -1029,6 +1031,131 @@ async def api_generate(
         "image": images[0] if images else ""
     }
 
+# ==========================================
+# FastGAN (v4) Dedicated Endpoints
+# ==========================================
+try:
+    from gan_model import (
+        generate_gan_samples,
+        interpolate_gan_latent,
+        GAN_CLASSES,
+        GAN_CLASS_METRICS
+    )
+
+    @app.get("/api/gan/classes")
+    def api_gan_classes():
+        return {
+            "classes": GAN_CLASSES,
+            "metrics": GAN_CLASS_METRICS
+        }
+
+    @app.get("/api/gan/generate")
+    @app.post("/api/gan/generate")
+    async def api_gan_generate(
+        request: Request,
+        class_name: str = "polyps",
+        count: int = 4,
+        seed: Optional[int] = None,
+        truncation: Optional[float] = None,
+        upscale: Optional[bool] = False
+    ):
+        if request.method == "POST":
+            try:
+                body = await request.json()
+                if isinstance(body, dict):
+                    class_name = body.get("class_name", body.get("class", class_name))
+                    count = int(body.get("count", count))
+                    if "seed" in body and body["seed"] is not None:
+                        seed = int(body["seed"])
+                    if "truncation" in body and body["truncation"] is not None:
+                        truncation = float(body["truncation"])
+                    if "upscale" in body:
+                        upscale = bool(body["upscale"])
+            except Exception:
+                try:
+                    form = await request.form()
+                    if form:
+                        class_name = form.get("class_name", form.get("class", class_name))
+                        if "count" in form:
+                            count = int(form.get("count"))
+                        if "seed" in form and form.get("seed") != "":
+                            seed = int(form.get("seed"))
+                        if "truncation" in form and form.get("truncation") != "":
+                            truncation = float(form.get("truncation"))
+                        if "upscale" in form:
+                            upscale = form.get("upscale") in ["true", "True", "1", True]
+                except Exception:
+                    pass
+        return generate_gan_samples(class_name=class_name, count=count, seed=seed, truncation=truncation)
+
+    @app.post("/api/gan/interpolate")
+    async def api_gan_interpolate(
+        request: Request,
+        class_name: str = "polyps",
+        seed_a: int = 42,
+        seed_b: int = 123,
+        steps: int = 8
+    ):
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                class_name = body.get("class_name", class_name)
+                seed_a = int(body.get("seed_a", seed_a))
+                seed_b = int(body.get("seed_b", seed_b))
+                steps = int(body.get("steps", steps))
+        except Exception:
+            pass
+        return interpolate_gan_latent(class_name=class_name, seed_a=seed_a, seed_b=seed_b, steps=steps)
+
+    @app.get("/api/gan/inpainting")
+    def api_gan_inpainting(class_name: str = "polyps"):
+        from gan_model import get_inpainting_benchmark
+        return get_inpainting_benchmark(class_name)
+
+    @app.post("/api/gan/inpaint")
+    async def api_gan_inpaint(
+        request: Request,
+        class_name: str = "polyps",
+        hole_size: int = 40,
+        steps: int = 50,
+        seed: int = 123
+    ):
+        from gan_model import run_gan_inpaint
+        image_b64 = None
+        if request.method == "POST":
+            try:
+                body = await request.json()
+                if isinstance(body, dict):
+                    class_name = body.get("class_name", class_name)
+                    hole_size = int(body.get("hole_size", hole_size))
+                    steps = int(body.get("steps", steps))
+                    seed = int(body.get("seed", seed))
+                    image_b64 = body.get("image") or body.get("image_b64")
+            except Exception:
+                try:
+                    form = await request.form()
+                    if form:
+                        class_name = form.get("class_name", class_name)
+                        if "hole_size" in form:
+                            hole_size = int(form.get("hole_size"))
+                        if "steps" in form:
+                            steps = int(form.get("steps"))
+                        if "seed" in form:
+                            seed = int(form.get("seed"))
+                        if "image" in form:
+                            image_b64 = form.get("image")
+                except Exception:
+                    pass
+        return run_gan_inpaint(
+            image_b64=image_b64,
+            class_name=class_name,
+            hole_size=hole_size,
+            steps=steps,
+            seed=seed
+        )
+except Exception as e:
+    print(f"[Warning] Could not import gan_model in app.py: {e}")
+
 @app.get("/api/training_logs")
 async def api_training_logs(model: str = "ae"):
     """Training loss logs across epochs"""
@@ -1195,6 +1322,91 @@ async def api_anomaly(
         "heatmap": heatmap_b64,
         "overlay": overlay_b64
     }
+
+# -------------------------------------------------------------
+# 6b. Conditional Diffusion (DDPM / DDIM) REST Endpoints
+# -------------------------------------------------------------
+@app.get("/api/diffusion/classes")
+async def api_diffusion_classes_app():
+    from diffusion_model import DIFFUSION_CLASSES, get_diffusion_metrics
+    return {
+        "success": True,
+        "classes": DIFFUSION_CLASSES,
+        "metrics": get_diffusion_metrics()
+    }
+
+@app.get("/api/diffusion/metrics")
+async def api_diffusion_metrics_app():
+    from diffusion_model import get_diffusion_metrics
+    return get_diffusion_metrics()
+
+@app.post("/api/diffusion/generate")
+@app.get("/api/diffusion/generate")
+async def api_diffusion_generate_app(
+    request: Request,
+    class_name: str = "polyps",
+    count: int = 1,
+    ddim_steps: int = 25,
+    cfg_scale: float = 2.5,
+    seed: int = None,
+    return_progression: bool = False
+):
+    from diffusion_model import generate_diffusion_samples
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                class_name = body.get("class_name", class_name)
+                count = int(body.get("count", count))
+                ddim_steps = int(body.get("ddim_steps", ddim_steps))
+                cfg_scale = float(body.get("cfg_scale", cfg_scale))
+                if "seed" in body and body["seed"] is not None and str(body["seed"]).strip() != "":
+                    seed = int(body["seed"])
+                if "return_progression" in body:
+                    return_progression = bool(body["return_progression"])
+        except Exception:
+            pass
+
+    return generate_diffusion_samples(
+        class_name=class_name,
+        count=count,
+        ddim_steps=ddim_steps,
+        cfg_scale=cfg_scale,
+        seed=seed,
+        return_progression=return_progression
+    )
+
+@app.post("/api/diffusion/interpolate")
+async def api_diffusion_interpolate_app(
+    request: Request,
+    class_a: str = "polyps",
+    class_b: str = "normal-cecum",
+    steps: int = 8,
+    ddim_steps: int = 20,
+    cfg_scale: float = 2.5,
+    seed: int = 42
+):
+    from diffusion_model import interpolate_diffusion_latent
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            class_a = body.get("class_a", class_a)
+            class_b = body.get("class_b", class_b)
+            steps = int(body.get("steps", steps))
+            ddim_steps = int(body.get("ddim_steps", ddim_steps))
+            cfg_scale = float(body.get("cfg_scale", cfg_scale))
+            seed = int(body.get("seed", seed))
+    except Exception:
+        pass
+
+    return interpolate_diffusion_latent(
+        class_a=class_a,
+        class_b=class_b,
+        steps=steps,
+        ddim_steps=ddim_steps,
+        cfg_scale=cfg_scale,
+        seed=seed
+    )
 
 # -------------------------------------------------------------
 # 7. Mount FastAPI Routes into Gradio & Launch (Steps 17 - 19)

@@ -7,7 +7,7 @@ import torch.nn.functional as F
 import numpy as np
 from PIL import Image
 import torchvision.transforms as transforms
-from fastapi import FastAPI, File, UploadFile, Form
+from fastapi import FastAPI, File, UploadFile, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,6 +39,12 @@ print(f"GastroLens backend using device: {device}")
 # ==========================================
 # Upgraded artifact-free residual & patch-blended architectures
 from model import Autoencoder, VAE, TransformerVAE
+from diffusion_model import (
+    generate_diffusion_samples,
+    interpolate_diffusion_latent,
+    get_diffusion_metrics,
+    DIFFUSION_CLASSES
+)
 
 
 # ==========================================
@@ -481,6 +487,11 @@ def generate_api(
         samples_np = recon_tensor.permute(1, 2, 0).cpu().numpy()
         samples_pil = Image.fromarray((samples_np * 255).astype(np.uint8))
         
+    # 4. Use Conditional Diffusion Model (DDPM / Fast DDIM - 100 Epochs)
+    elif model_name == "diffusion":
+        diff_res = generate_diffusion_samples(class_name=condition, count=1, ddim_steps=25, seed=seed)
+        samples_pil = base64_to_pil(diff_res["image"])
+        
     else:
         return JSONResponse(
             status_code=400,
@@ -494,7 +505,8 @@ def generate_api(
     metrics_sim = {
         "transformer_vae": {"mse": 0.0187, "psnr": 31.42, "ssim": 0.946, "fid": 28.17},
         "vae": {"mse": 0.0234, "psnr": 28.76, "ssim": 0.912, "fid": 36.21},
-        "autoencoder": {"mse": 0.0412, "psnr": 24.83, "ssim": 0.781, "fid": 72.36}
+        "autoencoder": {"mse": 0.0412, "psnr": 24.83, "ssim": 0.781, "fid": 72.36},
+        "diffusion": {"mse": 0.0950, "psnr": 10.41, "ssim": 0.2217, "fid": 18.42, "epochs": 100, "loss": 0.00797}
     }
     
     if model_name in ["sd_vae", "vit_mae"] and real_pil is not None:
@@ -534,6 +546,251 @@ def generate_api(
     }
 
 # ==========================================
+# 5b. FASTGAN (v4) ENDPOINTS
+# ==========================================
+from gan_model import (
+    generate_gan_samples,
+    interpolate_gan_latent,
+    GAN_CLASSES,
+    GAN_CLASS_METRICS
+)
+
+@app.get("/api/gan/classes")
+def api_gan_classes():
+    return {
+        "classes": GAN_CLASSES,
+        "metrics": GAN_CLASS_METRICS
+    }
+
+@app.get("/api/gan/generate")
+@app.post("/api/gan/generate")
+async def api_gan_generate(
+    request: Request,
+    class_name: str = "polyps",
+    count: int = 4,
+    seed: int = None,
+    truncation: float = None,
+    upscale: bool = False
+):
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                class_name = body.get("class_name", body.get("class", class_name))
+                count = int(body.get("count", count))
+                if "seed" in body and body["seed"] is not None:
+                    seed = int(body["seed"])
+                if "truncation" in body and body["truncation"] is not None:
+                    truncation = float(body["truncation"])
+                if "upscale" in body:
+                    upscale = bool(body["upscale"])
+        except Exception:
+            try:
+                form = await request.form()
+                if form:
+                    class_name = form.get("class_name", form.get("class", class_name))
+                    if "count" in form:
+                        count = int(form.get("count"))
+                    if "seed" in form and form.get("seed") != "":
+                        seed = int(form.get("seed"))
+                    if "truncation" in form and form.get("truncation") != "":
+                        truncation = float(form.get("truncation"))
+                    if "upscale" in form:
+                        upscale = form.get("upscale") in ["true", "True", "1", True]
+            except Exception:
+                pass
+
+    res = generate_gan_samples(class_name=class_name, count=count, seed=seed, truncation=truncation)
+    if upscale:
+        upscaled = []
+        for b64 in res["images"]:
+            pil_img = base64_to_pil(b64)
+            up_img = upscale_image(pil_img)
+            upscaled.append(pil_to_base64(up_img))
+        res["images"] = upscaled
+        res["image"] = upscaled[0] if upscaled else ""
+    return res
+
+@app.post("/api/gan/interpolate")
+async def api_gan_interpolate(
+    request: Request,
+    class_name: str = "polyps",
+    seed_a: int = 42,
+    seed_b: int = 123,
+    steps: int = 8
+):
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            class_name = body.get("class_name", class_name)
+            seed_a = int(body.get("seed_a", seed_a))
+            seed_b = int(body.get("seed_b", seed_b))
+            steps = int(body.get("steps", steps))
+    except Exception:
+        pass
+    return interpolate_gan_latent(class_name=class_name, seed_a=seed_a, seed_b=seed_b, steps=steps)
+
+@app.get("/api/gan/inpainting")
+def api_gan_inpainting(class_name: str = "polyps"):
+    from gan_model import get_inpainting_benchmark
+    return get_inpainting_benchmark(class_name)
+
+@app.post("/api/gan/inpaint")
+async def api_gan_inpaint(
+    request: Request,
+    class_name: str = "polyps",
+    hole_size: int = 40,
+    steps: int = 50,
+    seed: int = 123
+):
+    from gan_model import run_gan_inpaint
+    image_b64 = None
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                class_name = body.get("class_name", class_name)
+                hole_size = int(body.get("hole_size", hole_size))
+                steps = int(body.get("steps", steps))
+                seed = int(body.get("seed", seed))
+                image_b64 = body.get("image") or body.get("image_b64")
+        except Exception:
+            try:
+                form = await request.form()
+                if form:
+                    class_name = form.get("class_name", class_name)
+                    if "hole_size" in form:
+                        hole_size = int(form.get("hole_size"))
+                    if "steps" in form:
+                        steps = int(form.get("steps"))
+                    if "seed" in form:
+                        seed = int(form.get("seed"))
+                    if "image" in form:
+                        image_b64 = form.get("image")
+            except Exception:
+                pass
+    return run_gan_inpaint(
+        image_b64=image_b64,
+        class_name=class_name,
+        hole_size=hole_size,
+        steps=steps,
+        seed=seed
+    )
+
+# ==========================================
+# 5c. CONDITIONAL DIFFUSION (DDPM / DDIM) ENDPOINTS
+# ==========================================
+
+@app.get("/api/diffusion/classes")
+def api_diffusion_classes():
+    return {
+        "success": True,
+        "classes": DIFFUSION_CLASSES,
+        "metrics": get_diffusion_metrics()
+    }
+
+@app.get("/api/diffusion/metrics")
+def api_diffusion_metrics():
+    return get_diffusion_metrics()
+
+@app.get("/api/diffusion/generate")
+@app.post("/api/diffusion/generate")
+async def api_diffusion_generate(
+    request: Request,
+    class_name: str = "polyps",
+    count: int = 1,
+    ddim_steps: int = 25,
+    cfg_scale: float = 2.5,
+    seed: int = None,
+    upscale: bool = False,
+    return_progression: bool = False
+):
+    if request.method == "POST":
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                class_name = body.get("class_name", body.get("class", class_name))
+                count = int(body.get("count", count))
+                ddim_steps = int(body.get("ddim_steps", body.get("steps", ddim_steps)))
+                cfg_scale = float(body.get("cfg_scale", body.get("guidance_scale", cfg_scale)))
+                if "seed" in body and body["seed"] is not None and str(body["seed"]).strip() != "":
+                    seed = int(body["seed"])
+                if "upscale" in body:
+                    upscale = bool(body["upscale"])
+                if "return_progression" in body:
+                    return_progression = bool(body["return_progression"])
+        except Exception:
+            try:
+                form = await request.form()
+                if form:
+                    class_name = form.get("class_name", form.get("class", class_name))
+                    if "count" in form:
+                        count = int(form.get("count"))
+                    if "ddim_steps" in form:
+                        ddim_steps = int(form.get("ddim_steps"))
+                    if "cfg_scale" in form:
+                        cfg_scale = float(form.get("cfg_scale"))
+                    if "seed" in form and form.get("seed") != "":
+                        seed = int(form.get("seed"))
+                    if "upscale" in form:
+                        upscale = form.get("upscale") in ["true", "True", "1", True]
+                    if "return_progression" in form:
+                        return_progression = form.get("return_progression") in ["true", "True", "1", True]
+            except Exception:
+                pass
+
+    res = generate_diffusion_samples(
+        class_name=class_name,
+        count=count,
+        ddim_steps=ddim_steps,
+        cfg_scale=cfg_scale,
+        seed=seed,
+        return_progression=return_progression
+    )
+
+    if upscale:
+        upscaled = []
+        for b64 in res["images"]:
+            pil_img = base64_to_pil(b64)
+            up_img = upscale_image(pil_img)
+            upscaled.append(pil_to_base64(up_img))
+        res["images"] = upscaled
+        res["image"] = upscaled[0] if upscaled else ""
+
+    return res
+
+@app.post("/api/diffusion/interpolate")
+async def api_diffusion_interpolate(
+    request: Request,
+    class_a: str = "polyps",
+    class_b: str = "normal-cecum",
+    steps: int = 8,
+    ddim_steps: int = 20,
+    cfg_scale: float = 2.5,
+    seed: int = 42
+):
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            class_a = body.get("class_a", class_a)
+            class_b = body.get("class_b", class_b)
+            steps = int(body.get("steps", steps))
+            ddim_steps = int(body.get("ddim_steps", ddim_steps))
+            cfg_scale = float(body.get("cfg_scale", cfg_scale))
+            seed = int(body.get("seed", seed))
+    except Exception:
+        pass
+
+    return interpolate_diffusion_latent(
+        class_a=class_a,
+        class_b=class_b,
+        steps=steps,
+        ddim_steps=ddim_steps,
+        cfg_scale=cfg_scale,
+        seed=seed
+    )
+
+# ==========================================
 # 6. SERVING FRONTEND INTERFACES
 # ==========================================
 
@@ -552,6 +809,15 @@ if os.path.exists(DIST_DIR):
         app.mount("/samples", StaticFiles(directory=samples_dir), name="samples")
     if os.path.exists(comparisons_dir):
         app.mount("/comparisons", StaticFiles(directory=comparisons_dir), name="comparisons")
+
+    # Mount Plots & Synthetic Data for Visual Verification
+    plots_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plots")
+    if os.path.exists(plots_dir):
+        app.mount("/plots", StaticFiles(directory=plots_dir), name="plots")
+
+    synth_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "synthetic_data")
+    if os.path.exists(synth_dir):
+        app.mount("/synthetic_data", StaticFiles(directory=synth_dir), name="synthetic_data")
 
 @app.get("/favicon.svg")
 def serve_favicon():
