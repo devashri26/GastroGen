@@ -1,4 +1,5 @@
 spaces
+huggingface_hub
 torch
 torchvision
 numpy

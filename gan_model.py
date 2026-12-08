@@ -159,15 +159,12 @@ def load_class_generator(class_name: str, device=None):
         f"../models/gan/{clean_cls}/last.pth",
     ]
 
-    ckpt_path = None
-    for p in candidate_paths:
-        if os.path.exists(p):
-            ckpt_path = os.path.abspath(p)
-            break
+    from model_hub import resolve_checkpoint
+    ckpt_path = resolve_checkpoint(candidate_paths, f"gan/{clean_cls}/best.pth")
 
     if not ckpt_path:
         raise FileNotFoundError(
-            f"No FastGAN checkpoint found for class '{clean_cls}'. Searched:\n" +
+            f"No FastGAN checkpoint found locally or on Hugging Face Hub for class '{clean_cls}'. Searched:\n" +
             "\n".join(candidate_paths[:4])
         )
 

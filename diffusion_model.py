@@ -159,9 +159,12 @@ def load_diffusion_engine(device=None):
     model = ConditionalUNet(num_classes=8).to(device)
     timesteps = 300
 
-    if os.path.exists(CHECKPOINT_PATH):
+    from model_hub import resolve_checkpoint
+    ckpt_path = resolve_checkpoint([CHECKPOINT_PATH], "diffusion/diffusion_best.pth")
+
+    if ckpt_path and os.path.exists(ckpt_path):
         try:
-            ckpt = torch.load(CHECKPOINT_PATH, map_location=device)
+            ckpt = torch.load(ckpt_path, map_location=device)
             state_dict = ckpt["model_state_dict"] if "model_state_dict" in ckpt else ckpt
             model.load_state_dict(state_dict)
             if "timesteps" in ckpt:

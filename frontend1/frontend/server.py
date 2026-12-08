@@ -183,30 +183,34 @@ _models = {}
 def get_autoencoder_v2():
     if "ae_v2" in _models:
         return _models["ae_v2"]
-    for sub in ["autoencoder", "autoencoder_v2"]:
-        for name in ["autoencoder_best.pth", "autoencoder_v2_best.pth"]:
-            ckpt_path = os.path.join(MODELS_DIR, sub, name)
-            if os.path.exists(ckpt_path):
-                try:
-                    from model import Autoencoder
-                    model = Autoencoder(latent_dim=128).to(DEVICE)
-                    ckpt = torch.load(ckpt_path, map_location=DEVICE)
-                    state_dict = ckpt.get("model_state_dict", ckpt)
-                    model.load_state_dict(state_dict)
-                    model.eval()
-                    _models["ae_v2"] = ("model_py", model)
-                    print(f"[OK] Successfully loaded Autoencoder from {ckpt_path}")
-                    return _models["ae_v2"]
-                except Exception as e:
-                    try:
-                        model = AutoencoderV2(latent_dim=256).to(DEVICE)
-                        ckpt = torch.load(ckpt_path, map_location=DEVICE)
-                        model.load_state_dict(ckpt.get("model_state_dict", ckpt))
-                        model.eval()
-                        _models["ae_v2"] = ("conv_v2", model)
-                        return _models["ae_v2"]
-                    except Exception as err2:
-                        print("[Warning] Could not load Autoencoder:", e, err2)
+    from model_hub import resolve_checkpoint
+    ae_candidates = [
+        os.path.join(MODELS_DIR, sub, name)
+        for sub in ["autoencoder", "autoencoder_v2"]
+        for name in ["autoencoder_best.pth", "autoencoder_v2_best.pth"]
+    ]
+    ckpt_path = resolve_checkpoint(ae_candidates, "autoencoder/autoencoder_best.pth")
+    if ckpt_path and os.path.exists(ckpt_path):
+        try:
+            from model import Autoencoder
+            model = Autoencoder(latent_dim=128).to(DEVICE)
+            ckpt = torch.load(ckpt_path, map_location=DEVICE)
+            state_dict = ckpt.get("model_state_dict", ckpt)
+            model.load_state_dict(state_dict)
+            model.eval()
+            _models["ae_v2"] = ("model_py", model)
+            print(f"[OK] Successfully loaded Autoencoder from {ckpt_path}")
+            return _models["ae_v2"]
+        except Exception as e:
+            try:
+                model = AutoencoderV2(latent_dim=256).to(DEVICE)
+                ckpt = torch.load(ckpt_path, map_location=DEVICE)
+                model.load_state_dict(ckpt.get("model_state_dict", ckpt))
+                model.eval()
+                _models["ae_v2"] = ("conv_v2", model)
+                return _models["ae_v2"]
+            except Exception as err2:
+                print("[Warning] Could not load Autoencoder:", e, err2)
     return None
 
 # ---------------------------------------------------------------------------
@@ -320,23 +324,27 @@ def get_vae_v2():
     if "vae_v2" in _models:
         return _models["vae_v2"]
     
-    # 1. Primary: Load trained VAE from models/vae/vae_best.pth
-    for sub in ["vae", "vae_v2"]:
-        for name in ["vae_best.pth", "vae_v2_best.pth"]:
-            ckpt_path = os.path.join(MODELS_DIR, sub, name)
-            if os.path.exists(ckpt_path):
-                try:
-                    from model import VAE
-                    model = VAE(latent_dim=128).to(DEVICE)
-                    ckpt = torch.load(ckpt_path, map_location=DEVICE)
-                    state_dict = ckpt.get("model_state_dict", ckpt)
-                    model.load_state_dict(state_dict)
-                    model.eval()
-                    _models["vae_v2"] = ("model_py", model)
-                    print(f"[OK] Successfully loaded VAE from {ckpt_path}")
-                    return _models["vae_v2"]
-                except Exception as e:
-                    print(f"[Warning] Could not load VAE from {ckpt_path}: {e}")
+    # 1. Primary: Load trained VAE from models/vae/vae_best.pth (with Hub fallback)
+    from model_hub import resolve_checkpoint
+    vae_candidates = [
+        os.path.join(MODELS_DIR, sub, name)
+        for sub in ["vae", "vae_v2"]
+        for name in ["vae_best.pth", "vae_v2_best.pth"]
+    ]
+    ckpt_path = resolve_checkpoint(vae_candidates, "vae/vae_best.pth")
+    if ckpt_path and os.path.exists(ckpt_path):
+        try:
+            from model import VAE
+            model = VAE(latent_dim=128).to(DEVICE)
+            ckpt = torch.load(ckpt_path, map_location=DEVICE)
+            state_dict = ckpt.get("model_state_dict", ckpt)
+            model.load_state_dict(state_dict)
+            model.eval()
+            _models["vae_v2"] = ("model_py", model)
+            print(f"[OK] Successfully loaded VAE from {ckpt_path}")
+            return _models["vae_v2"]
+        except Exception as e:
+            print(f"[Warning] Could not load VAE from {ckpt_path}: {e}")
 
     # 2. Check SOTA AutoencoderKL
     best_ckpt = os.path.join(MODELS_DIR, "vae_v2", "vae_v2_best.pth")
@@ -472,8 +480,12 @@ class TransformerVAE(nn.Module):
 def get_transformer():
     if "transformer" in _models:
         return _models["transformer"]
-    ckpt_path = os.path.join(MODELS_DIR, "transformer", "transformer_best.pth")
-    if os.path.exists(ckpt_path):
+    from model_hub import resolve_checkpoint
+    ckpt_path = resolve_checkpoint(
+        [os.path.join(MODELS_DIR, "transformer", "transformer_best.pth")],
+        "transformer/transformer_best.pth",
+    )
+    if ckpt_path and os.path.exists(ckpt_path):
         try:
             from model import TransformerVAE as ModelTransformerVAE
             model = ModelTransformerVAE(latent_dim=128).to(DEVICE)
@@ -544,23 +556,24 @@ def get_transformer_v2():
     if "transformer_v2" in _models:
         return _models["transformer_v2"]
     
+    from model_hub import resolve_checkpoint
     candidate_paths = [
         os.path.join(MODELS_DIR, "transformer_v2", "transformer_v2_best.pth"),
         os.path.join(MODELS_DIR, "transformer", "transformer_best.pth")
     ]
-    for ckpt_path in candidate_paths:
-        if os.path.exists(ckpt_path):
-            try:
-                model = ViTClassifierWithAttention(num_classes=8, pretrained=False).to(DEVICE)
-                ckpt = torch.load(ckpt_path, map_location=DEVICE)
-                state_dict = ckpt.get("model_state_dict", ckpt)
-                model.load_state_dict(state_dict, strict=False)
-                model.eval()
-                _models["transformer_v2"] = model
-                print("[OK] Loaded Transformer v2 checkpoint from", ckpt_path)
-                return model
-            except Exception as e:
-                pass
+    ckpt_path = resolve_checkpoint(candidate_paths, "transformer/transformer_best.pth")
+    if ckpt_path and os.path.exists(ckpt_path):
+        try:
+            model = ViTClassifierWithAttention(num_classes=8, pretrained=False).to(DEVICE)
+            ckpt = torch.load(ckpt_path, map_location=DEVICE)
+            state_dict = ckpt.get("model_state_dict", ckpt)
+            model.load_state_dict(state_dict, strict=False)
+            model.eval()
+            _models["transformer_v2"] = model
+            print("[OK] Loaded Transformer v2 checkpoint from", ckpt_path)
+            return model
+        except Exception as e:
+            pass
             
     # Fallback to pretrained weights if possible, else random init without network block
     try:

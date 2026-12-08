@@ -54,18 +54,22 @@ from diffusion_model import (
 CHECKPOINTS = {
     "autoencoder": {
         "path": "./models/autoencoder/autoencoder_best.pth",
+        "hf_filename": "autoencoder/autoencoder_best.pth",
         "class_fn": lambda: Autoencoder(latent_dim=128)
     },
     "vae": {
         "path": "./models/vae/vae_best.pth",
+        "hf_filename": "vae/vae_best.pth",
         "class_fn": lambda: VAE(latent_dim=128)
     },
     "transformer_vae": {
         "path": "./models/transformer/transformer_best.pth",
+        "hf_filename": "transformer/transformer_best.pth",
         "class_fn": lambda: TransformerVAE(latent_dim=128)
     },
     "normal_only_autoencoder": {
         "path": "./models/autoencoder_normal_only/autoencoder_normal_only_best.pth",
+        "hf_filename": "autoencoder_normal_only/autoencoder_normal_only_best.pth",
         "class_fn": lambda: Autoencoder(latent_dim=128)
     }
 }
@@ -78,10 +82,11 @@ pretrained_vae = None
 pretrained_vit = None
 
 def init_models():
-    # 1. Load Local Models
+    from model_hub import resolve_checkpoint
+    # 1. Load Local Models (or fetch from Hugging Face Hub if absent)
     for name, config in CHECKPOINTS.items():
-        path = config["path"]
-        if not os.path.exists(path):
+        path = resolve_checkpoint([config["path"]], config["hf_filename"])
+        if not path or not os.path.exists(path):
             model_statuses[name] = "Missing Checkpoint"
             continue
         try:

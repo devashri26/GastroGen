@@ -87,18 +87,22 @@ def get_device():
 CHECKPOINTS = {
     "autoencoder": {
         "path": "./models/autoencoder/autoencoder_best.pth",
+        "hf_filename": "autoencoder/autoencoder_best.pth",
         "class_fn": lambda: Autoencoder(latent_dim=128)
     },
     "vae": {
         "path": "./models/vae/vae_best.pth",
+        "hf_filename": "vae/vae_best.pth",
         "class_fn": lambda: VAE(latent_dim=128)
     },
     "transformer_vae": {
         "path": "./models/transformer/transformer_best.pth",
+        "hf_filename": "transformer/transformer_best.pth",
         "class_fn": lambda: TransformerVAE(latent_dim=128)
     },
     "normal_only_autoencoder": {
         "path": "./models/autoencoder_normal_only/autoencoder_normal_only_best.pth",
+        "hf_filename": "autoencoder_normal_only/autoencoder_normal_only_best.pth",
         "class_fn": lambda: Autoencoder(latent_dim=128)
     }
 }
@@ -106,10 +110,11 @@ CHECKPOINTS = {
 loaded_models = {}
 
 def load_all_models():
+    from model_hub import resolve_checkpoint
     target_device = get_device()
     for name, config in CHECKPOINTS.items():
-        path = config["path"]
-        if os.path.exists(path):
+        path = resolve_checkpoint([config["path"]], config["hf_filename"])
+        if path and os.path.exists(path):
             try:
                 # Load all models onto target device (GPU if available)
                 model = config["class_fn"]().to(target_device)
