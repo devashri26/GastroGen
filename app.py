@@ -12,20 +12,14 @@ import math
 import time
 
 # =====================================================================
-# 1. ZeroGPU / CPU INITIALIZATION
-# ZeroGPU's `spaces` package breaks raw FastAPI REST endpoints via
-# `torch._C._cuda_init` / `ZeroGPUQuotaExceeded`. Keep CPU execution
-# unless GASTROGEN_ENABLE_ZEROGPU=1 is explicitly requested.
+# 1. ZeroGPU INITIALIZATION
+# spaces MUST be imported BEFORE torch on ZeroGPU Spaces so the Space
+# registers a @spaces.GPU probe; REST handlers use CPU when SPACES_ZERO_GPU=1
+# to avoid ZeroGPUQuotaExceeded and _cuda_init errors.
 # =====================================================================
-if os.environ.get("GASTROGEN_ENABLE_ZEROGPU") == "1":
-    try:
-        import spaces
-    except ImportError:
-        spaces = None
-else:
-    spaces = None
-
-if spaces is None:
+try:
+    import spaces
+except ImportError:
     class _SpacesMock:
         @staticmethod
         def GPU(fn=None, duration=None):
@@ -77,11 +71,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Startup diagnostic
-dev_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
+# Startup diagnostic (avoid calling CUDA device queries in ZeroGPU host process)
+_is_zerogpu_host = os.environ.get("SPACES_ZERO_GPU") == "1" and os.environ.get("GASTROGEN_ENABLE_ZEROGPU") != "1"
+_cuda_ready = (not _is_zerogpu_host) and torch.cuda.is_available()
+dev_name = torch.cuda.get_device_name(0) if _cuda_ready else ("CPU (ZeroGPU Safe Mode)" if _is_zerogpu_host else "CPU")
 print("=" * 65)
 print("  [OK] GastroGen Server Starting")
-print(f"  Hardware Acceleration: {dev_name} (CUDA: {torch.cuda.is_available()})")
+print(f"  Hardware Acceleration: {dev_name} (CUDA: {_cuda_ready})")
 print("  PyTorch version:", torch.__version__)
 print("=" * 65)
 
@@ -226,7 +222,6 @@ CONDITION_SEEDS = {
     "ulcerative-colitis": 107
 }
 
-@spaces.GPU
 def run_autoencoder_core(input_img):
     if input_img is None:
         raise ValueError("Please provide an endoscopy image.")
@@ -273,7 +268,6 @@ def run_autoencoder_core(input_img):
     
     return orig_pil, recon_pil, ssim, psnr, mse, latency, anomaly_score, is_pathology
 
-@spaces.GPU
 def run_autoencoder_inference(input_img):
     if input_img is None:
         return None, "Please upload or select an endoscopy image.", ""
@@ -282,7 +276,7 @@ def run_autoencoder_inference(input_img):
     except Exception as e:
         return None, f"Inference Error: {str(e)}", ""
     
-    infer_device_name = "CUDA" if torch.cuda.is_available() else "CPU"
+    infer_device_name = get_device().type.upper()
     metrics_md = f"""
 ### 📊 Ground-Truth Clinical Reconstruction Metrics
 | Metric | Value | Reference Standard | Clinical Status |
@@ -296,7 +290,6 @@ def run_autoencoder_inference(input_img):
     anomaly_md = f"**Abnormality Screening**: {status_color} *(Score: `{anomaly_score:.6f}` | Cutoff: `{ANOMALY_THRESHOLD:.6f}`)*"
     return recon_pil, metrics_md, anomaly_md
 
-@spaces.GPU
 def run_vae_core(input_img, noise_scale=1.0):
     if input_img is None:
         raise ValueError("Please provide an endoscopy image.")
@@ -335,7 +328,6 @@ def run_vae_core(input_img, noise_scale=1.0):
     
     return orig_pil, recon_pil, ssim, psnr, mse, latency
 
-@spaces.GPU
 def run_vae_inference(input_img, noise_scale):
     if input_img is None:
         return None, "Please upload or select an endoscopy image."
@@ -344,7 +336,7 @@ def run_vae_inference(input_img, noise_scale):
     except Exception as e:
         return None, f"VAE Inference Error: {str(e)}"
     
-    infer_device_name = "CUDA" if torch.cuda.is_available() else "CPU"
+    infer_device_name = get_device().type.upper()
     metrics_md = f"""
 ### 📊 Spatial Continuous VAE Metrics ($\\sigma = {noise_scale:.1f}$)
 | Metric | Value | Description |
@@ -356,7 +348,6 @@ def run_vae_inference(input_img, noise_scale):
 """
     return recon_pil, metrics_md
 
-@spaces.GPU
 def run_vit_core(input_img, view_mode="Attention Overlay"):
     if input_img is None:
         raise ValueError("Please provide an endoscopy image.")
@@ -424,7 +415,6 @@ def run_vit_core(input_img, view_mode="Attention Overlay"):
     
     return orig_pil_128, recon_pil_128, out_pil, prob_dict, top_class, latency
 
-@spaces.GPU
 def run_vit_inference(input_img, view_mode):
     if input_img is None:
         return None, {}, "Please upload or select an endoscopy image."
@@ -433,11 +423,10 @@ def run_vit_inference(input_img, view_mode):
     except Exception as e:
         return None, {}, f"ViT Inference Error: {str(e)}"
     
-    infer_device_name = "CUDA" if torch.cuda.is_available() else "CPU"
+    infer_device_name = get_device().type.upper()
     info_md = f"**Primary ViT Diagnosis**: `{top_class}` ({prob_dict[top_class]*100:.1f}%) | Latency: `{latency:.1f} ms` ({infer_device_name})"
     return out_pil, prob_dict, info_md
 
-@spaces.GPU
 def run_vae_generate(seed=None, noise_scale=1.0):
     model = loaded_models.get("vae")
     if model is None:
@@ -465,7 +454,6 @@ def run_vae_generate(seed=None, noise_scale=1.0):
         
     return gen_pil
 
-@spaces.GPU
 def run_anomaly_core(input_img):
     if input_img is None:
         raise ValueError("Please provide an endoscopy image.")
@@ -506,7 +494,6 @@ def run_anomaly_core(input_img):
     return orig_pil, norm_recon_pil, heatmap_pil, overlay_pil, mse, is_anomaly
 
 
-@spaces.GPU
 def run_model_comparison(input_img):
     if input_img is None:
         return None, None, None, None, "Please upload or select an endoscopy image."
