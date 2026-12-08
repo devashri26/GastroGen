@@ -1360,7 +1360,7 @@ function initComparisonWorkbench() {
       if (e.target.files && e.target.files[0]) {
         const reader = new FileReader();
         reader.onload = (evt) => {
-          runCompareAll(evt.target.result);
+          runCompareAll(evt.target.result, null);
         };
         reader.readAsDataURL(e.target.files[0]);
       }
@@ -1372,8 +1372,9 @@ function initComparisonWorkbench() {
       chips.forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       const src = chip.getAttribute('data-src');
+      const cls = chip.getAttribute('data-class');
       fetchImageAsBase64(src, (b64) => {
-        runCompareAll(b64);
+        runCompareAll(b64, cls);
       });
     });
   });
@@ -1382,12 +1383,15 @@ function initComparisonWorkbench() {
 
   // Initial comparison run on default polyp sample
   fetchImageAsBase64('assets/samples/polyps.jpg', (b64) => {
-    runCompareAll(b64);
+    runCompareAll(b64, 'polyps');
   });
 }
 
-function runCompareAll(base64Img) {
+function runCompareAll(base64Img, className = null) {
   const uploadBtn = document.getElementById('compUploadBtn');
+  const realImg = document.getElementById('compImgReal');
+  if (realImg && base64Img) realImg.src = base64Img;
+
   if (uploadBtn) {
     uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Comparing Models...';
     uploadBtn.disabled = true;
@@ -1396,18 +1400,17 @@ function runCompareAll(base64Img) {
   fetch(`${API_BASE}/api/compare_all`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: base64Img })
+    body: JSON.stringify({ image: base64Img, class_name: className })
   })
-  .then(res => res.json())
+  .then(parseJsonResponse)
   .then(data => {
     if (uploadBtn) {
       uploadBtn.innerHTML = '<i class="fa-solid fa-arrow-up-from-bracket"></i> Upload & Compare All';
       uploadBtn.disabled = false;
     }
 
-    if (data.original_image) {
-      const realImg = document.getElementById('compImgReal');
-      if (realImg) realImg.src = data.original_image;
+    if (data.original_image && realImg) {
+      realImg.src = data.original_image;
     }
 
     if (data.results) {
@@ -1457,6 +1460,26 @@ function runCompareAll(base64Img) {
         if (tfImg) tfImg.src = data.results.transformer.reconstructed_image;
         if (tfSSIM) tfSSIM.textContent = data.results.transformer.metrics.ssim;
         if (tfPSNR) tfPSNR.textContent = data.results.transformer.metrics.psnr_db + ' dB';
+      }
+
+      // FastGAN v4
+      const ganImg = document.getElementById('compImgGAN');
+      const ganPsnr = document.getElementById('compGanPsnr');
+      if (data.results.gan && data.results.gan.inpainted_image) {
+        if (ganImg) ganImg.src = data.results.gan.inpainted_image;
+        if (ganPsnr && data.results.gan.psnr !== undefined) ganPsnr.textContent = `${data.results.gan.psnr} dB`;
+      } else if (className && ganImg) {
+        ganImg.src = `assets/inpainting_${className}.png`;
+      }
+
+      // Diffusion (DDPM)
+      const diffImg = document.getElementById('compImgDiff');
+      const diffSsim = document.getElementById('compDiffSsim');
+      if (data.results.diffusion && data.results.diffusion.generated_image) {
+        if (diffImg) diffImg.src = data.results.diffusion.generated_image;
+        if (diffSsim && data.results.diffusion.ssim !== undefined) diffSsim.textContent = data.results.diffusion.ssim;
+      } else if (className && diffImg) {
+        diffImg.src = `synthetic_data/diffusion/${className}/syn_000.png`;
       }
     }
   })

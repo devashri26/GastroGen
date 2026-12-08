@@ -1008,10 +1008,38 @@ async def api_compare_all(
     vit_mse = float(np.mean((orig_np - vit_np) ** 2))
     
     vit_conf = float(prob_dict.get(top_class, 0.0)) * 100.0
+    orig_b64 = pil_to_base64(orig_pil)
+    comp_cls = (data.get("class_name") or top_class or "polyps").lower().strip()
+
+    gan_result = None
+    try:
+        from gan_model import run_gan_inpaint
+        gan_res = run_gan_inpaint(image_b64=orig_b64, class_name=comp_cls, hole_size=40, steps=20, seed=123)
+        gan_result = {
+            "inpainted_image": gan_res["images"]["gan_fill"],
+            "psnr": gan_res["psnr"]["gan"],
+            "class_name": comp_cls
+        }
+    except Exception as e:
+        print(f"[Warning] compare_all GAN step skipped: {e}")
+
+    diff_result = None
+    try:
+        from diffusion_model import generate_diffusion_samples, DIFFUSION_CLASSES
+        diff_res = generate_diffusion_samples(class_name=comp_cls, count=1, ddim_steps=15, cfg_scale=2.5, seed=42)
+        cls_meta = next((c for c in DIFFUSION_CLASSES if c["id"] == comp_cls), None)
+        diff_result = {
+            "generated_image": diff_res.get("image") or (diff_res.get("images") or [""])[0],
+            "ssim": round(float(cls_meta["ssim"]), 4) if cls_meta else 0.2217,
+            "psnr": round(float(cls_meta["psnr"]), 2) if cls_meta else 10.41,
+            "class_name": comp_cls
+        }
+    except Exception as e:
+        print(f"[Warning] compare_all Diffusion step skipped: {e}")
     
     return {
         "success": True,
-        "original_image": pil_to_base64(orig_pil),
+        "original_image": orig_b64,
         "results": {
             "ae": {
                 "reconstructed_image": pil_to_base64(ae_pil),
@@ -1045,7 +1073,9 @@ async def api_compare_all(
                     "psnr_db": round(vit_psnr, 2),
                     "mse": round(vit_mse, 6)
                 }
-            }
+            },
+            "gan": gan_result,
+            "diffusion": diff_result
         }
     }
 

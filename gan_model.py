@@ -437,18 +437,29 @@ def run_gan_inpaint(
         z0 = zc[best_k].clone()
 
     z = z0.clone().requires_grad_(True)
-    optimizer = torch.optim.Adam([z], lr=0.05)
     steps_count = max(20, min(int(steps), 120))
     lambda_z = 1e-3
+    lr = 0.05
+    beta1, beta2, eps = 0.9, 0.999, 1e-8
+    m_adam = torch.zeros_like(z)
+    v_adam = torch.zeros_like(z)
 
-    for _ in range(steps_count):
+    for step_idx in range(1, steps_count + 1):
         out = g_inv(z)
         loss_px = (((out - x) * mask_t) ** 2).sum() / denom
         loss_lo = F.mse_loss(F.avg_pool2d(out * mask_t, 8), F.avg_pool2d(x * mask_t, 8))
         loss = loss_px + loss_lo + lambda_z * (z ** 2).mean()
-        optimizer.zero_grad()
+        if z.grad is not None:
+            z.grad.zero_()
         loss.backward()
-        optimizer.step()
+        # Manual Adam step avoids torch.optim's CUDA-graph accelerator check on ZeroGPU CPU hosts
+        with torch.no_grad():
+            g = z.grad
+            m_adam.mul_(beta1).add_(g, alpha=1.0 - beta1)
+            v_adam.mul_(beta2).addcmul_(g, g, value=1.0 - beta2)
+            m_hat = m_adam / (1.0 - beta1 ** step_idx)
+            v_hat = v_adam / (1.0 - beta2 ** step_idx)
+            z.addcdiv_(m_hat, v_hat.sqrt().add_(eps), value=-lr)
 
     with torch.no_grad():
         gan_out = g_inv(z)
