@@ -1474,7 +1474,7 @@ async def api_diffusion_interpolate_app(
 # 7. Mount Gradio onto FastAPI so /api/* routes resolve BEFORE SSR
 # -------------------------------------------------------------
 demo = create_gradio_app()
-app = gr.mount_gradio_app(app, demo, path="/", theme=theme, css=CUSTOM_CSS)
+app = gr.mount_gradio_app(app, demo, path="/", ssr_mode=False, theme=theme, css=CUSTOM_CSS)
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))

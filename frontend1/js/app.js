@@ -947,12 +947,23 @@ function initTransformerWorkbench() {
     dropzone.addEventListener('click', () => fileInput.click());
   }
 
+  function previewTransformerInput(src) {
+    const mainPrev = document.getElementById('tfMainPreview');
+    const tOrig = document.getElementById('tfThumbOriginal');
+    const predEl = document.getElementById('tfPredClass');
+    if (tOrig) tOrig.src = src;
+    if (mainPrev) mainPrev.src = src;
+    tfCurrentImages.original = src;
+    if (predEl) predEl.textContent = 'Analyzing...';
+  }
+
   if (fileInput) {
     fileInput.addEventListener('change', (e) => {
       if (e.target.files && e.target.files[0]) {
         const reader = new FileReader();
         reader.onload = (evt) => {
           tfCurrentBase64 = evt.target.result;
+          previewTransformerInput(tfCurrentBase64);
           runTransformerPrediction();
         };
         reader.readAsDataURL(e.target.files[0]);
@@ -965,6 +976,7 @@ function initTransformerWorkbench() {
       chips.forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       const src = chip.getAttribute('data-src');
+      previewTransformerInput(src);
       fetchImageAsBase64(src, (b64) => {
         tfCurrentBase64 = b64;
         runTransformerPrediction();
@@ -1132,6 +1144,14 @@ function runTransformerPrediction() {
   })
   .catch(err => {
     console.error('ViT prediction error:', err);
+    const predClassEl = document.getElementById('tfPredClass');
+    const explEl = document.getElementById('tfExplanationText');
+    if (predClassEl && predClassEl.textContent === 'Analyzing...') {
+      predClassEl.textContent = 'Backend Connecting...';
+    }
+    if (explEl) {
+      explEl.textContent = `Could not reach the ViT inference backend (${err.message}). If the Hugging Face Space is restarting, please retry in a few seconds.`;
+    }
     if (btn) {
       btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run ViT Diagnosis & Attention Rollout';
       btn.disabled = false;
@@ -1953,6 +1973,21 @@ function initDiffusionWorkbench() {
     runProgressionBtn.addEventListener('click', runProgression);
   }
 
+  function buildFallbackSlerpFrames(clsA, clsB, steps) {
+    const frames = [];
+    for (let i = 0; i < steps; i++) {
+      const alpha = steps > 1 ? i / (steps - 1) : 0;
+      const cls = alpha < 0.5 ? clsA : clsB;
+      const sampleIdx = i % 4;
+      frames.push({
+        alpha: alpha,
+        class: cls,
+        image: `synthetic_data/diffusion/${cls}/syn_00${sampleIdx}.png`
+      });
+    }
+    return frames;
+  }
+
   // 6. SLERP Latent Morphing
   async function runSlerp() {
     if (!runSlerpBtn) return;
@@ -1978,16 +2013,18 @@ function initDiffusionWorkbench() {
       const data = await parseJsonResponse(res);
       if (data && data.frames && data.frames.length > 0) {
         currentSlerpFrames = data.frames;
-        if (slerpSlider) {
-          slerpSlider.max = currentSlerpFrames.length - 1;
-          slerpSlider.value = 0;
-        }
-        updateSlerpFrame(0);
+      } else {
+        currentSlerpFrames = buildFallbackSlerpFrames(clsA, clsB, steps);
       }
     } catch (e) {
-      console.warn('SLERP error:', e);
-      if (slerpMainImg) slerpMainImg.src = `synthetic_data/diffusion/${clsA}/syn_000.png`;
+      console.warn('SLERP fallback:', e);
+      currentSlerpFrames = buildFallbackSlerpFrames(clsA, clsB, steps);
     } finally {
+      if (slerpSlider && currentSlerpFrames.length > 0) {
+        slerpSlider.max = currentSlerpFrames.length - 1;
+        slerpSlider.value = 0;
+        updateSlerpFrame(0);
+      }
       runSlerpBtn.disabled = false;
       runSlerpBtn.innerHTML = origHtml;
     }
@@ -2002,6 +2039,19 @@ function initDiffusionWorkbench() {
     }
   }
 
+  [slerpClassA, slerpClassB, slerpSteps].forEach(el => {
+    if (el) {
+      el.addEventListener('change', () => {
+        if (slerpPlayInterval) {
+          clearInterval(slerpPlayInterval);
+          slerpPlayInterval = null;
+          if (slerpPlayBtn) slerpPlayBtn.innerHTML = '<i class="fa-solid fa-play"></i> Play Animation';
+        }
+        currentSlerpFrames = [];
+      });
+    }
+  });
+
   if (slerpSlider) {
     slerpSlider.addEventListener('input', (e) => {
       updateSlerpFrame(parseInt(e.target.value));
@@ -2013,20 +2063,26 @@ function initDiffusionWorkbench() {
   }
 
   if (slerpPlayBtn) {
-    slerpPlayBtn.addEventListener('click', () => {
+    slerpPlayBtn.addEventListener('click', async () => {
       if (slerpPlayInterval) {
         clearInterval(slerpPlayInterval);
         slerpPlayInterval = null;
         slerpPlayBtn.innerHTML = '<i class="fa-solid fa-play"></i> Play Animation';
       } else {
+        if (!currentSlerpFrames.length) {
+          slerpPlayBtn.disabled = true;
+          slerpPlayBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Frames...';
+          await runSlerp();
+          slerpPlayBtn.disabled = false;
+        }
         if (!currentSlerpFrames.length) return;
         slerpPlayBtn.innerHTML = '<i class="fa-solid fa-pause"></i> Pause Animation';
-        let currentIdx = parseInt(slerpSlider.value);
+        let currentIdx = parseInt(slerpSlider ? slerpSlider.value : 0) || 0;
         slerpPlayInterval = setInterval(() => {
           currentIdx = (currentIdx + 1) % currentSlerpFrames.length;
-          slerpSlider.value = currentIdx;
+          if (slerpSlider) slerpSlider.value = currentIdx;
           updateSlerpFrame(currentIdx);
-        }, 300);
+        }, 350);
       }
     });
   }
