@@ -18,6 +18,17 @@ const STATIC_METRICS = {
   aug_metrics: {"real_only": 78.2, "ae": 81.5, "vae": 84.1, "transformer": 92.0}
 };
 
+async function parseJsonResponse(res) {
+  const ct = res.headers.get('content-type') || '';
+  if (!res.ok) {
+    throw new Error('HTTP ' + res.status);
+  }
+  if (!ct.includes('application/json')) {
+    throw new Error('Unexpected non-JSON response: ' + ct);
+  }
+  return res.json();
+}
+
 async function fetchJsonWithFallback(url, fallbackData) {
   try {
     const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
@@ -192,7 +203,7 @@ function runAEReconstruction() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image: aeCurrentBase64, model: 'ae' })
   })
-  .then(res => res.json())
+  .then(parseJsonResponse)
   .then(data => {
     btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconstruct Endoscopy Image';
     btn.disabled = false;
@@ -561,7 +572,7 @@ function runVAEReconstruction() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image: vaeCurrentBase64, model: 'vae' })
   })
-  .then(res => res.json())
+  .then(parseJsonResponse)
   .then(data => {
     btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconstruct Endoscopy';
     btn.disabled = false;
@@ -1029,7 +1040,7 @@ function runTransformerPrediction() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image: tfCurrentBase64 })
   })
-  .then(res => res.json())
+  .then(parseJsonResponse)
   .then(data => {
     if (btn) {
       btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run ViT Diagnosis & Attention Rollout';
@@ -1836,7 +1847,7 @@ function initDiffusionWorkbench() {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data && data.images && data.images.length > 0) {
         galleryGrid.innerHTML = '';
         data.images.forEach((imgSrc, idx) => {
@@ -1844,7 +1855,7 @@ function initDiffusionWorkbench() {
           card.className = 'sample-frame';
           card.style = 'border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #0f172a; border: 1px solid #e2e8f0; position: relative; box-shadow: 0 4px 12px rgba(0,0,0,0.08); transition: transform 0.2s;';
           card.innerHTML = `
-            <img src="${imgSrc}" alt="Diffusion ${activeClass}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='/synthetic_data/diffusion/${activeClass}/syn_00${idx}.png'; this.addEventListener('error', () => { this.src='assets/samples/${activeClass}.jpg'; });">
+            <img src="${imgSrc}" alt="Diffusion ${activeClass}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='synthetic_data/diffusion/${activeClass}/syn_00${idx}.png'; this.addEventListener('error', () => { this.src='assets/samples/${activeClass}.jpg'; });">
             <div style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: monospace; font-weight: 700;">
               Sample #${idx + 1} (${activeClass})
             </div>
@@ -1866,12 +1877,12 @@ function initDiffusionWorkbench() {
       // Fallback display from verified synthetic samples or class samples
       galleryGrid.innerHTML = '';
       for (let i = 0; i < count; i++) {
-        const synthSrc = `/synthetic_data/diffusion/${activeClass}/syn_00${i}.png`;
+        const synthSrc = `synthetic_data/diffusion/${activeClass}/syn_00${i}.png`;
         const card = document.createElement('div');
         card.className = 'sample-frame';
         card.style = 'border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #0f172a; border: 1px solid #e2e8f0; position: relative; box-shadow: 0 4px 12px rgba(0,0,0,0.08);';
         card.innerHTML = `
-          <img src="${synthSrc}" alt="${activeClass}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/samples/${activeClass}.jpg'; this.addEventListener('error', () => { this.src='/static/class_samples/${activeClass}.png'; });">
+          <img src="${synthSrc}" alt="${activeClass}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.onerror=null; this.src='assets/samples/${activeClass}.jpg';">
           <div style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.75); color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-family: monospace; font-weight: 700;">Sample #${i + 1} (${activeClass})</div>
         `;
         galleryGrid.appendChild(card);
@@ -1903,7 +1914,7 @@ function initDiffusionWorkbench() {
           return_progression: true
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data && data.progression && data.progression.length > 0) {
         currentProgressionData = data.progression;
         if (progressionSlider) {
@@ -1914,6 +1925,7 @@ function initDiffusionWorkbench() {
       }
     } catch (e) {
       console.warn('Progression fetch error:', e);
+      if (progressionMainImg) progressionMainImg.src = `synthetic_data/diffusion/${activeClass}/syn_000.png`;
     } finally {
       runProgressionBtn.disabled = false;
       runProgressionBtn.innerHTML = origHtml;
@@ -1963,7 +1975,7 @@ function initDiffusionWorkbench() {
           ddim_steps: 20
         })
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data && data.frames && data.frames.length > 0) {
         currentSlerpFrames = data.frames;
         if (slerpSlider) {
@@ -1974,6 +1986,7 @@ function initDiffusionWorkbench() {
       }
     } catch (e) {
       console.warn('SLERP error:', e);
+      if (slerpMainImg) slerpMainImg.src = `synthetic_data/diffusion/${clsA}/syn_000.png`;
     } finally {
       runSlerpBtn.disabled = false;
       runSlerpBtn.innerHTML = origHtml;

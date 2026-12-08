@@ -134,6 +134,8 @@ ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 _gan_cache = {}
 
 def get_gan_device():
+    if os.environ.get("SPACES_ZERO_GPU") == "1" and os.environ.get("GASTROGEN_ENABLE_ZEROGPU") != "1":
+        return torch.device("cpu")
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 def load_class_generator(class_name: str, device=None):

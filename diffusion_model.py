@@ -143,7 +143,10 @@ _diffusion_device = None
 def get_diffusion_device():
     global _diffusion_device
     if _diffusion_device is None:
-        _diffusion_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if os.environ.get("SPACES_ZERO_GPU") == "1" and os.environ.get("GASTROGEN_ENABLE_ZEROGPU") != "1":
+            _diffusion_device = torch.device("cpu")
+        else:
+            _diffusion_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     return _diffusion_device
 
 
